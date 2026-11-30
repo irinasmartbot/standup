@@ -419,13 +419,13 @@ def render_events_tab(
             '<div class="details-body">'
             f'<form method="post" action="/admin/events/restore">'
             f'<input type="hidden" name="ef" value="{_h(fmt)}">'
-            '<div class="events-toolbar">'
-            '<button type="submit">Вернуть выбранные в афишу</button>'
-            "</div>"
             '<div class="table-wrap"><table><thead><tr>'
             "<th>Вернуть · ID</th><th>Дата</th><th>Время</th><th>Площадка</th>"
             f"<th>Адрес</th>{seat_th}{price_th}"
             f"</tr></thead><tbody>{rows_html}</tbody></table></div>"
+            '<div class="events-restore-toolbar">'
+            '<button type="submit">Вернуть</button>'
+            "</div>"
             "</form></div></details></section>"
         )
 

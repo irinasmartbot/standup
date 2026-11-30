@@ -4146,6 +4146,13 @@ def render_admin_html(
     .events-filters {{ margin-bottom:16px; }}
     .events-toolbar {{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:12px 0; }}
     .events-toolbar-bottom {{ margin-top:16px; }}
+    .events-restore-toolbar {{
+      display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:12px 0 4px;
+    }}
+    .events-restore-toolbar button {{
+      background:#1d4ed8; color:#fff; border:1px solid #1d4ed8;
+      border-radius:10px; padding:10px 16px; font:inherit; cursor:pointer;
+    }}
     .events-must-update {{
       margin:10px 0 0; padding:10px 12px; border-radius:10px;
       background:#fff7ed; border:1px solid #fdba74; color:#9a3412; font-size:14px;
@@ -4397,6 +4404,10 @@ def render_admin_html(
       }}
       .events-tickets-link {{ min-height:36px; display:inline-flex; align-items:center; font-size:12px; }}
       .events-toolbar:not(.events-toolbar-bottom) {{ display:none; }}
+      .events-restore-toolbar {{ margin:8px 0 4px; }}
+      .events-restore-toolbar button {{
+        width:100%; min-height:44px; font-size:15px; font-weight:700;
+      }}
       .events-toolbar-bottom {{
         position:fixed; left:0; right:0; bottom:0; z-index:40;
         margin:0; padding:10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
