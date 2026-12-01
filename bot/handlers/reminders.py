@@ -6,6 +6,7 @@ from bot.config import bot, CHANNEL_LINK
 from bot.db.crud import get_booked_for_reminders, update_reminder_flag, annul_booking, save_confirm_message_id, get_booking_by_id
 from bot.utils.bot_commands import refresh_user_commands
 from bot.utils.nav_messages import delete_my_bookings_messages
+from bot.utils.telegram_unreachable import telegram_user_unreachable
 from bot.utils.ticket import format_date, now_msk, parse_event_datetime, parse_created_at
 
 logger = logging.getLogger(__name__)
@@ -91,16 +92,29 @@ async def send_annulled_message(row):
     kb = InlineKeyboardBuilder()
     kb.button(text="Перейти в главное меню", callback_data="main_menu")
     kb.adjust(1)
-    await bot.send_message(
-        telegram_id,
-        f"Ваша бронь аннулирована, ждём Вас на других мероприятиях 😊\n\n"
-        f"При возникновении вопросов - можно писать менеджеру @ccoverr\n\n"
-        f"И не забудь заглянуть на наш <a href='{CHANNEL_LINK}'>канал анонсов</a>",
-        reply_markup=kb.as_markup(),
-        parse_mode="HTML",
-    )
+    try:
+        await bot.send_message(
+            telegram_id,
+            f"Ваша бронь аннулирована, ждём Вас на других мероприятиях 😊\n\n"
+            f"При возникновении вопросов - можно писать менеджеру @ccoverr\n\n"
+            f"И не забудь заглянуть на наш <a href='{CHANNEL_LINK}'>канал анонсов</a>",
+            reply_markup=kb.as_markup(),
+            parse_mode="HTML",
+        )
+    except Exception as exc:
+        if not telegram_user_unreachable(exc):
+            raise
+        logger.info(
+            "Booking %s: cannot notify Telegram (%s); still annulling",
+            booking_id,
+            exc,
+        )
     annul_booking(booking_id)
-    await refresh_user_commands(bot, telegram_id)
+    try:
+        await refresh_user_commands(bot, telegram_id)
+    except Exception as exc:
+        if not telegram_user_unreachable(exc):
+            logger.exception("refresh commands after annul %s", booking_id)
 
 
 def _is_telegram_reminder_row(row) -> bool:

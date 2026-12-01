@@ -18,6 +18,7 @@ from bot.db.crud import (
 from bot.utils.booking_texts import reminder_details_cut
 from bot.utils.bot_commands import refresh_user_commands
 from bot.utils.nav_messages import delete_my_bookings_messages
+from bot.utils.telegram_unreachable import telegram_user_unreachable
 from bot.utils.ticket import format_date, now_msk, parse_created_at, parse_event_datetime
 
 logger = logging.getLogger(__name__)
@@ -109,19 +110,32 @@ async def send_raffle_annulled(row):
     kb.button(text="Перейти в главное меню", callback_data="main_menu")
     kb.adjust(1)
     site = SITE_URL.replace("https://", "").replace("http://", "")
-    await bot.send_message(
-        telegram_id,
-        f"Ваша бронь аннулирована, ждём Вас на других мероприятиях, "
-        f"актуальная афиша всегда на нашем сайте: {site}\n\n"
-        f"При возникновении вопросов - можно писать менеджеру {_manager_username()}\n\n"
-        f"И не забудь заглянуть на наш <a href='{CHANNEL_LINK}'>канал анонсов</a> "
-        f"(там часто дарят бесплатные билеты на платные шоу 😉)",
-        reply_markup=kb.as_markup(),
-        parse_mode="HTML",
-    )
+    try:
+        await bot.send_message(
+            telegram_id,
+            f"Ваша бронь аннулирована, ждём Вас на других мероприятиях, "
+            f"актуальная афиша всегда на нашем сайте: {site}\n\n"
+            f"При возникновении вопросов - можно писать менеджеру {_manager_username()}\n\n"
+            f"И не забудь заглянуть на наш <a href='{CHANNEL_LINK}'>канал анонсов</a> "
+            f"(там часто дарят бесплатные билеты на платные шоу 😉)",
+            reply_markup=kb.as_markup(),
+            parse_mode="HTML",
+        )
+    except Exception as exc:
+        if not telegram_user_unreachable(exc):
+            raise
+        logger.info(
+            "Raffle booking %s: cannot notify Telegram (%s); still annulling",
+            booking_id,
+            exc,
+        )
     annul_booking(booking_id)
     clear_raffle_after_user_cancel(telegram_id, reason="booking_annulled")
-    await refresh_user_commands(bot, telegram_id)
+    try:
+        await refresh_user_commands(bot, telegram_id)
+    except Exception as exc:
+        if not telegram_user_unreachable(exc):
+            logger.exception("refresh commands after raffle annul %s", booking_id)
 
 
 async def process_raffle_reminders():
