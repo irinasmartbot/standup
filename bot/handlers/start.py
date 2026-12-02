@@ -13,6 +13,7 @@ from bot.config import (
     CHANNEL_LINK,
     HELP_CHAT_ID,
     MANAGER_LINK,
+    BOOKING_BEST_START,
     PAID_BEST_START,
     TEST_ADMIN_IDS,
 )
@@ -468,6 +469,9 @@ async def tech_chat_id_command(message: Message):
 @router.message(CommandStart(), F.chat.type == "private")
 async def start(message: Message, state: FSMContext, command: CommandObject):
     await state.clear()
+    from bot.handlers.formats import set_best_hide_menu
+
+    set_best_hide_menu(message.chat.id, False)
     await refresh_user_commands(message.bot, message.from_user.id)
     raw_payload = (command.args or "").strip()
     if not raw_payload:
@@ -575,10 +579,16 @@ async def start(message: Message, state: FSMContext, command: CommandObject):
         await message.answer(FOLLOWUP_EXPIRED_TEXT)
         return
 
-    if payload == PAID_BEST_START or payload_key == str(PAID_BEST_START).casefold():
-        # платная ветка BEST для друга (из розыгрыша)
+    if payload_key == str(BOOKING_BEST_START).casefold():
         from bot.handlers.formats import best_format_entry
-        await best_format_entry(message)
+
+        await best_format_entry(message, hide_menu=True)
+        return
+
+    if payload == PAID_BEST_START or payload_key == str(PAID_BEST_START).casefold():
+        # платная ветка BEST для друга (из розыгрыша) — с кнопкой меню
+        from bot.handlers.formats import best_format_entry
+        await best_format_entry(message, hide_menu=False)
         return
 
     await _send_welcome(message)
@@ -587,6 +597,9 @@ async def start(message: Message, state: FSMContext, command: CommandObject):
 @router.message(Command("main_menu"), F.chat.type == "private")
 async def main_menu_command(message: Message, state: FSMContext):
     await state.clear()
+    from bot.handlers.formats import set_best_hide_menu
+
+    set_best_hide_menu(message.chat.id, False)
     track_event(EVENT_CMD_MAIN_MENU, telegram_id=message.from_user.id)
     await refresh_user_commands(message.bot, message.from_user.id)
     await _send_welcome(message)
@@ -951,6 +964,10 @@ async def back_to_menu(call: CallbackQuery, state: FSMContext):
         await call.answer()
         return
     await state.clear()
+    from bot.handlers.formats import set_best_hide_menu
+
+    if call.message:
+        set_best_hide_menu(call.message.chat.id, False)
     track_event(EVENT_CMD_MAIN_MENU, telegram_id=call.from_user.id, props={"via": "callback"})
     await _send_welcome(call.message)
     await call.answer()

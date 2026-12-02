@@ -89,6 +89,7 @@ _RAFFLE_REF_VALUES = frozenset({"standup_rozygr", "rozygrysh", "raffle", "роз
 _BOOKING_REF_VALUES = frozenset({"standup_book", "booking", "book", "бронь", "proverka"})
 _RESIDENTS_REF_VALUES = frozenset({"standup_residents", "residents", "rezidenty"})
 _PLATKA_REF_VALUES = frozenset({"standup_platka", "platka", "paid", "buy_ticket"})
+_BOOKING_BEST_REF_VALUES = frozenset({"standup_booking_best", "booking_best"})
 _EXPIRED_SHOW_REF_VALUES = frozenset({
     "standup_booking_resident",
     "booking_resident",
@@ -149,6 +150,10 @@ def _is_residents_ref(ref: str) -> bool:
 
 def _is_platka_ref(ref: str) -> bool:
     return (ref or "").strip().casefold() in _PLATKA_REF_VALUES
+
+
+def _is_booking_best_ref(ref: str) -> bool:
+    return (ref or "").strip().casefold() in _BOOKING_BEST_REF_VALUES
 
 
 def _is_booking_ref(ref: str) -> bool:
@@ -783,11 +788,15 @@ def event_search_keyboard(
     *,
     dates_label: str = "📅 Выбрать по дате",
     venues_label: str = "📍 Выбор по площадке",
+    include_menu: bool = True,
+    payload_extra: dict[str, Any] | None = None,
 ) -> str:
+    extra = payload_extra or {}
     kb = VKKeyboardBuilder(inline=True)
-    kb.button(dates_label, _payload(dates_cmd), color="primary")
-    kb.button(venues_label, _payload(venues_cmd), color="primary")
-    kb.button("В главное меню", _payload("main_menu"))
+    kb.button(dates_label, _payload(dates_cmd, **extra), color="primary")
+    kb.button(venues_label, _payload(venues_cmd, **extra), color="primary")
+    if include_menu:
+        kb.button("В главное меню", _payload("main_menu"))
     kb.adjust(1)
     return kb.as_json()
 
@@ -800,6 +809,7 @@ def _dates_keyboard(
     venues_cmd: str | None = None,
     back_label: str = "В главное меню",
     payload_extra: dict[str, Any] | None = None,
+    include_back: bool = True,
 ) -> str:
     start = page * DATES_PAGE_SIZE
     end = start + DATES_PAGE_SIZE
@@ -817,8 +827,9 @@ def _dates_keyboard(
     if end < len(dates):
         kb.button("➡️", _payload(f"{command_prefix}_page", page=page + 1, **extra))
     if venues_cmd:
-        kb.button("🗓 Выбрать по площадкам", _payload(venues_cmd))
-    kb.button(back_label, _payload(back_cmd, **extra))
+        kb.button("🗓 Выбрать по площадкам", _payload(venues_cmd, **extra))
+    if include_back:
+        kb.button(back_label, _payload(back_cmd, **extra))
     widths = [2] * (len(shown) // 2)
     if len(shown) % 2:
         widths.append(1)
@@ -827,7 +838,8 @@ def _dates_keyboard(
         widths.append(nav_count)
     if venues_cmd:
         widths.append(1)
-    widths.append(1)
+    if include_back:
+        widths.append(1)
     kb.adjust(*widths)
     return kb.as_json()
 
@@ -880,12 +892,22 @@ def _events_keyboard(
     return kb.as_json()
 
 
-def _venues_keyboard(venues: list[str], command: str, back_cmd: str, *, inline: bool = True) -> str:
+def _venues_keyboard(
+    venues: list[str],
+    command: str,
+    back_cmd: str,
+    *,
+    inline: bool = True,
+    include_menu: bool = True,
+    payload_extra: dict[str, Any] | None = None,
+) -> str:
+    extra = payload_extra or {}
     kb = VKKeyboardBuilder(inline=inline)
     for venue in venues[:8]:
-        kb.button(venue, _payload(command, venue=venue), color="primary")
-    kb.button("Назад к датам", _payload(back_cmd))
-    kb.button("В главное меню", _payload("main_menu"))
+        kb.button(venue, _payload(command, venue=venue, **extra), color="primary")
+    kb.button("Назад к датам", _payload(back_cmd, **extra))
+    if include_menu:
+        kb.button("В главное меню", _payload("main_menu"))
     kb.adjust(1)
     return kb.as_json()
 
@@ -897,7 +919,10 @@ def _best_carousel_keyboard(
     *,
     payment_url: str = "",
     manager_link: str = "",
+    include_menu: bool = True,
+    payload_extra: dict[str, Any] | None = None,
 ) -> str:
+    extra = payload_extra or {}
     kb = VKKeyboardBuilder(inline=True)
     if payment_url:
         kb.button("Купить билет", link=payment_url, color="primary")
@@ -906,17 +931,31 @@ def _best_carousel_keyboard(
 
     nav_count = 0
     if index > 0:
-        kb.button("⬅️", _payload("best_carousel", venue=venue, index=index - 1), color="primary")
+        kb.button(
+            "⬅️",
+            _payload("best_carousel", venue=venue, index=index - 1, **extra),
+            color="primary",
+        )
         nav_count += 1
-    kb.button(f"{index + 1}/{total}", _payload("best_carousel_pos", venue=venue, index=index))
+    kb.button(
+        f"{index + 1}/{total}",
+        _payload("best_carousel_pos", venue=venue, index=index, **extra),
+    )
     nav_count += 1
     if index < total - 1:
-        kb.button("➡️", _payload("best_carousel", venue=venue, index=index + 1), color="primary")
+        kb.button(
+            "➡️",
+            _payload("best_carousel", venue=venue, index=index + 1, **extra),
+            color="primary",
+        )
         nav_count += 1
 
-    kb.button("Назад", _payload("best_venues"))
-    kb.button("В главное меню", _payload("main_menu"))
-    kb.adjust(1, nav_count, 1, 1)
+    kb.button("Назад", _payload("best_venues", **extra))
+    if include_menu:
+        kb.button("В главное меню", _payload("main_menu"))
+        kb.adjust(1, nav_count, 1, 1)
+    else:
+        kb.adjust(1, nav_count, 1)
     return kb.as_json()
 
 
@@ -933,6 +972,8 @@ class VKBotApp:
         self.peer_browse: dict[int, str] = {}
         # Deep link / mini app #flow=residents → «В главное меню»; из меню → «◀️ Назад».
         self.peer_residents_from_deeplink: dict[int, bool] = {}
+        # #flow=booking_best / ref=standup_booking_best — без «В главное меню».
+        self.peer_best_from_deeplink: dict[int, bool] = {}
         # Кнопка рассылки «Выбрать дату»: даты без картинки, письмо не удаляем.
         self.peer_residents_from_mailing: dict[int, bool] = {}
         self.booking_sessions: dict[int, dict] = {}
@@ -1530,6 +1571,7 @@ class VKBotApp:
         self.peer_venues_message_ids.pop(int(peer_id), None)
         self.peer_residents_from_deeplink.pop(int(peer_id), None)
         self.peer_residents_from_mailing.pop(int(peer_id), None)
+        self.peer_best_from_deeplink.pop(int(peer_id), None)
         self._stata_all_await_date.discard(int(user_id))
         from bot.vk.entry_dedupe import clear_flow_send
 
@@ -3208,6 +3250,33 @@ class VKBotApp:
             await self._send_stata_all_dates(peer_id, vk_id, 0)
             return
 
+        is_booking_best_deeplink = _is_booking_best_ref(ref) and is_start_entry and not cmd
+        if cmd == "booking_best" or is_booking_best_deeplink:
+            if is_booking_best_deeplink:
+                self._track(
+                    vk_id,
+                    EVENT_BOT_START,
+                    props=_entry_props(raw_ref, fallback_payload="booking_best", source=source),
+                )
+            self.peer_best_from_deeplink[int(peer_id)] = True
+            self.peer_context[peer_id] = "best"
+            self._clear_dates_card(peer_id)
+            self._track(vk_id, EVENT_BRANCH_BEST)
+            await self._send_text(
+                peer_id,
+                BEST_ENTRY_TEXT,
+                keyboard=event_search_keyboard(
+                    "best_date_page",
+                    "best_venues",
+                    dates_label="📅 Выбрать по дате",
+                    venues_label="📍 Выбор по площадке",
+                    include_menu=False,
+                    payload_extra={"bdl": 1},
+                ),
+                attachment=await self._ensure_cover_attachment(peer_id),
+            )
+            return
+
         is_platka_deeplink = _is_platka_ref(ref) and is_start_entry and not cmd
         if cmd == "platka" or is_platka_deeplink:
             if is_platka_deeplink:
@@ -3378,6 +3447,12 @@ class VKBotApp:
             return
         if cmd in {"best", "best_date_page"}:
             page = int(payload.get("page") or 0)
+            if cmd == "best" and not payload.get("bdl"):
+                self.peer_best_from_deeplink.pop(int(peer_id), None)
+            if payload.get("bdl"):
+                self.peer_best_from_deeplink[int(peer_id)] = True
+            hide_menu = bool(self.peer_best_from_deeplink.get(int(peer_id)))
+            extra = {"bdl": 1} if hide_menu else {}
             if cmd == "best":
                 self.peer_context[peer_id] = "best"
                 self._clear_dates_card(peer_id)
@@ -3390,6 +3465,8 @@ class VKBotApp:
                         "best_venues",
                         dates_label="📅 Выбрать по дате",
                         venues_label="📍 Выбор по площадке",
+                        include_menu=not hide_menu,
+                        payload_extra=extra or None,
                     ),
                     attachment=await self._ensure_cover_attachment(peer_id),
                 )
@@ -3397,15 +3474,21 @@ class VKBotApp:
             await self._send_best_dates(peer_id, page, edit="page" in payload)
             return
         if cmd == "best_venues":
+            if payload.get("bdl"):
+                self.peer_best_from_deeplink[int(peer_id)] = True
             self.peer_browse[peer_id] = "venue"
             self._clear_dates_card(peer_id)
             await self._send_best_venues(peer_id)
             return
         if cmd == "best_venue":
+            if payload.get("bdl"):
+                self.peer_best_from_deeplink[int(peer_id)] = True
             self.peer_browse[peer_id] = "venue"
             await self._send_best_venue(peer_id, payload.get("venue") or "", vk_id=vk_id)
             return
         if cmd == "best_carousel":
+            if payload.get("bdl"):
+                self.peer_best_from_deeplink[int(peer_id)] = True
             self.peer_browse[peer_id] = "venue"
             await self._send_best_venue_carousel(
                 peer_id,
@@ -3429,6 +3512,8 @@ class VKBotApp:
             await self._send_best_venue_carousel(peer_id, venue, index, vk_id=vk_id, edit=False)
             return
         if cmd == "best_date":
+            if payload.get("bdl"):
+                self.peer_best_from_deeplink[int(peer_id)] = True
             self.peer_browse[peer_id] = "date"
             self._clear_dates_card(peer_id)
             await self._send_best_date(peer_id, payload.get("date") or "", vk_id=vk_id)
@@ -5211,6 +5296,8 @@ class VKBotApp:
         except Exception:
             logger.exception("Failed to load BEST events")
             self._clear_dates_card(peer_id)
+            hide_menu = bool(self.peer_best_from_deeplink.get(int(peer_id)))
+            extra = {"bdl": 1} if hide_menu else {}
             await self.client.send_message(
                 peer_id,
                 "Не удалось загрузить даты. Попробуй ещё раз через минуту.",
@@ -5219,17 +5306,36 @@ class VKBotApp:
                     "best_venues",
                     dates_label="📅 Выбрать по дате",
                     venues_label="📍 Выбор по площадке",
+                    include_menu=not hide_menu,
+                    payload_extra=extra or None,
                 ),
             )
             return
         dates = sorted({e["date"] for e in events}, key=lambda d: datetime.strptime(d, "%d.%m.%Y"))
+        hide_menu = bool(self.peer_best_from_deeplink.get(int(peer_id)))
+        extra = {"bdl": 1} if hide_menu else {}
         if not dates:
             self._clear_dates_card(peer_id)
-            await self.client.send_message(peer_id, "Пока нет актуальных мероприятий BEST.", keyboard=self._main_menu_kb(peer_id))
+            if hide_menu:
+                await self.client.send_message(peer_id, "Пока нет актуальных мероприятий BEST.")
+            else:
+                await self.client.send_message(
+                    peer_id,
+                    "Пока нет актуальных мероприятий BEST.",
+                    keyboard=self._main_menu_kb(peer_id),
+                )
             return
         max_page = max(0, (len(dates) - 1) // DATES_PAGE_SIZE)
         page = max(0, min(int(page or 0), max_page))
-        keyboard = _dates_keyboard(dates, "best_date", page, "main_menu", venues_cmd="best_venues")
+        keyboard = _dates_keyboard(
+            dates,
+            "best_date",
+            page,
+            "main_menu",
+            venues_cmd="best_venues",
+            payload_extra=extra or None,
+            include_back=not hide_menu,
+        )
         self._track(peer_id, EVENT_BROWSE_DATES, props={"format": "best", "page": page})
         await self._send_or_edit_dates_card(
             peer_id,
@@ -5244,13 +5350,26 @@ class VKBotApp:
         self.peer_carousel_message_ids.pop(int(peer_id), None)
         events = await self._load_events("best")
         venues = sorted({e["location"] for e in events if e.get("location")})
+        hide_menu = bool(self.peer_best_from_deeplink.get(int(peer_id)))
+        extra = {"bdl": 1} if hide_menu else {}
         if not venues:
-            await self.client.send_message(peer_id, "Пока нет актуальных площадок BEST.", keyboard=self._main_menu_kb(peer_id))
+            if hide_menu:
+                await self.client.send_message(peer_id, "Пока нет актуальных площадок BEST.")
+            else:
+                await self.client.send_message(
+                    peer_id, "Пока нет актуальных площадок BEST.", keyboard=self._main_menu_kb(peer_id)
+                )
             return
         await self._send_text(
             peer_id,
             "BEST: выбирай площадку:",
-            keyboard=_venues_keyboard(venues, "best_venue", "best_date_page"),
+            keyboard=_venues_keyboard(
+                venues,
+                "best_venue",
+                "best_date_page",
+                include_menu=not hide_menu,
+                payload_extra=extra or None,
+            ),
             attachment=await self._ensure_cover_attachment(peer_id),
         )
         self._track(peer_id, EVENT_BROWSE_VENUES, props={"format": "best"})
@@ -5313,12 +5432,16 @@ class VKBotApp:
             },
         )
         text = _best_event_text_vk(event)
+        hide_menu = bool(self.peer_best_from_deeplink.get(int(peer_id)))
+        extra = {"bdl": 1} if hide_menu else {}
         keyboard = _best_carousel_keyboard(
             venue,
             index,
             len(events),
             payment_url=payment_url,
             manager_link=self.settings.manager_link,
+            include_menu=not hide_menu,
+            payload_extra=extra or None,
         )
         attachment = await self._event_poster_attachment(peer_id, event)
         if not attachment and not (event.get("image") or "").strip():
@@ -5366,8 +5489,15 @@ class VKBotApp:
 
     async def _send_best_date(self, peer_id: int, date: str, *, vk_id: int | None = None) -> None:
         events = [e for e in await self._load_events("best") if e["date"] == date]
+        hide_menu = bool(self.peer_best_from_deeplink.get(int(peer_id)))
+        extra = {"bdl": 1} if hide_menu else {}
         if not events:
-            await self.client.send_message(peer_id, "Эта дата уже недоступна.", keyboard=self._main_menu_kb(peer_id))
+            if hide_menu:
+                await self.client.send_message(peer_id, "Эта дата уже недоступна.")
+            else:
+                await self.client.send_message(
+                    peer_id, "Эта дата уже недоступна.", keyboard=self._main_menu_kb(peer_id)
+                )
             return
         if len(events) == 1:
             await self._send_best_event(peer_id, events[0]["id"], vk_id=vk_id or peer_id)
@@ -5375,7 +5505,7 @@ class VKBotApp:
         await self._send_text(
             peer_id,
             f"BEST на {_date_label(date)}:",
-            keyboard=_events_keyboard(events, "best_event", "best"),
+            keyboard=_events_keyboard(events, "best_event", "best", **extra),
             attachment=await self._ensure_cover_attachment(peer_id),
         )
 

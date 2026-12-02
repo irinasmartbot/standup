@@ -27,6 +27,22 @@
 - <что нужно уточнить>
 ```
 
+## 2026-12-02 — Ссылки booking_best сразу в выбор BEST
+
+Статус: done
+Владелец решения: Ирина
+Связано с: `?start=booking_best`, `#flow=booking_best`
+
+Описание:
+Telegram `https://t.me/StandUp_Show_bot?start=booking_best` и VK `https://vk.ru/app54704296#flow=booking_best` открывают выбор BEST по дате/локации без кнопки «Назад в меню».
+
+Зачем:
+Нужна ссылка сразу на BEST, не через «Купить билет» и не с выходом в общее меню.
+
+Границы:
+- Входит: TG start, VK mini app `#flow=booking_best`, без кнопки меню на этом входе.
+- Не входит: менять `afisha_plat` / `#flow=platka`, отдельный go-лендинг `/vk/booking_best`.
+
 ## 2026-12-02 — Электронные сертификаты для бартера с ТЦ
 
 Статус: in_progress

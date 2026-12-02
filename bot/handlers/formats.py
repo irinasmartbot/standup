@@ -48,6 +48,29 @@ SYSTEM_PHOTO_FILES = {
 }
 _VENUE_ALBUM_MESSAGE_IDS = {}
 BEST_DATES_PAGE_SIZE = 10
+# Deep link ?start=booking_best: без «Назад в меню» на выборе BEST.
+_BEST_HIDE_MENU: dict[int, bool] = {}
+
+
+def set_best_hide_menu(chat_id: int | None, hide: bool) -> None:
+    if not chat_id:
+        return
+    key = int(chat_id)
+    if hide:
+        _BEST_HIDE_MENU[key] = True
+    else:
+        _BEST_HIDE_MENU.pop(key, None)
+
+
+def best_hide_menu(chat_id: int | None) -> bool:
+    if not chat_id:
+        return False
+    return bool(_BEST_HIDE_MENU.get(int(chat_id)))
+
+
+def _best_kb_hide(message) -> bool:
+    chat = getattr(message, "chat", None)
+    return best_hide_menu(getattr(chat, "id", None))
 
 # Обычный HTML (fallback, если Rich Messages недоступны)
 FORMATS_TEXT = """🎭 <b>Наши форматы шоу:</b>
@@ -405,7 +428,7 @@ async def _answer_with_hitloto_photo(message, text: str, reply_markup=None, pars
     return sent
 
 
-async def _best_dates_kb(page: int = 0):
+async def _best_dates_kb(page: int = 0, *, hide_menu: bool = False):
     events = await load_events("best")
     dates = sorted(set(e["date"] for e in events), key=lambda d: datetime.strptime(d, "%d.%m.%Y"))
     page = max(page, 0)
@@ -428,29 +451,34 @@ async def _best_dates_kb(page: int = 0):
         kb.button(text="Показать ещё ➡️", callback_data=f"best_dates_page_{page + 1}")
         nav_count += 1
     kb.button(text="📍 Выбор по площадкам", callback_data="best_venues")
-    kb.button(text="◀️ Назад в меню", callback_data="main_menu")
+    if not hide_menu:
+        kb.button(text="◀️ Назад в меню", callback_data="main_menu")
     if shown_dates:
         widths = [2] * (len(shown_dates) // 2)
         if len(shown_dates) % 2:
             widths.append(1)
         if nav_count:
             widths.append(nav_count)
-        widths.extend([1, 1])
+        widths.append(1)
+        if not hide_menu:
+            widths.append(1)
         kb.adjust(*widths)
     else:
-        kb.adjust(1, 1)
+        kb.adjust(1) if hide_menu else kb.adjust(1, 1)
     return kb.as_markup()
 
 
-async def _best_venues_kb():
+async def _best_venues_kb(*, hide_menu: bool = False):
     events = await load_events("best")
     venues = sorted(set(e["location"] for e in events))
     kb = InlineKeyboardBuilder()
     for venue in venues:
         kb.button(text=venue, callback_data=f"best_venue_{venue}")
     kb.button(text="📅 Выбор по дате", callback_data="best_dates")
-    kb.button(text="◀️ Назад в меню", callback_data="main_menu")
-    kb.adjust(*([1] * len(venues)), 1, 1)
+    if not hide_menu:
+        kb.button(text="◀️ Назад в меню", callback_data="main_menu")
+    extra = [1] if hide_menu else [1, 1]
+    kb.adjust(*([1] * len(venues)), *extra)
     return kb.as_markup()
 
 
@@ -896,14 +924,17 @@ async def buy_ticket(call: CallbackQuery, state: FSMContext):
     await send_buy_ticket_formats(call.message)
 
 
-async def best_format_entry(message):
-    """Точка входа в платную ветку BEST (меню или deep link afisha_plat)."""
+async def best_format_entry(message, *, hide_menu: bool = False):
+    """Точка входа в BEST: меню / afisha_plat (с меню) или ?start=booking_best (без меню)."""
+    chat_id = getattr(getattr(message, "chat", None), "id", None)
+    set_best_hide_menu(chat_id, hide_menu)
     track_event(EVENT_BRANCH_BEST, telegram_id=message.from_user.id)
     events = await load_events("best")
     if not events:
         kb = InlineKeyboardBuilder()
         kb.button(text="💬 Задать вопрос менеджеру", url=MANAGER_LINK)
-        kb.button(text="◀️ Назад в меню", callback_data="main_menu")
+        if not hide_menu:
+            kb.button(text="◀️ Назад в меню", callback_data="main_menu")
         kb.adjust(1)
         await message.answer(
             "Пока нет актуальных мероприятий <b>StandUp BEST</b>. "
@@ -916,7 +947,8 @@ async def best_format_entry(message):
     kb = InlineKeyboardBuilder()
     kb.button(text="📅 Выбрать по дате", callback_data="best_dates")
     kb.button(text="📍 Выбор по локации", callback_data="best_venues")
-    kb.button(text="◀️ Назад в меню", callback_data="main_menu")
+    if not hide_menu:
+        kb.button(text="◀️ Назад в меню", callback_data="main_menu")
     kb.adjust(1)
     await _answer_with_format_photo(
         message,
@@ -931,7 +963,7 @@ async def best_format_entry(message):
 @router.callback_query(lambda c: c.data == "best")
 async def best_format(call: CallbackQuery):
     await _delete_previous_menu_message(call)
-    await best_format_entry(call.message)
+    await best_format_entry(call.message, hide_menu=False)
     await call.answer()
 
 
@@ -939,7 +971,10 @@ async def best_format(call: CallbackQuery):
 async def best_dates(call: CallbackQuery):
     await _delete_previous_menu_message(call)
     await _answer_with_format_photo(
-        call.message, "Выбирай дату 👇", reply_markup=await _best_dates_kb(), track_nav=True
+        call.message,
+        "Выбирай дату 👇",
+        reply_markup=await _best_dates_kb(hide_menu=_best_kb_hide(call.message)),
+        track_nav=True,
     )
     await call.answer()
 
@@ -947,7 +982,7 @@ async def best_dates(call: CallbackQuery):
 @router.callback_query(lambda c: c.data.startswith("best_dates_page_"))
 async def best_dates_page(call: CallbackQuery):
     page = int(call.data.replace("best_dates_page_", "", 1))
-    markup = await _best_dates_kb(page)
+    markup = await _best_dates_kb(page, hide_menu=_best_kb_hide(call.message))
     try:
         await call.message.edit_reply_markup(reply_markup=markup)
     except Exception:
@@ -960,7 +995,10 @@ async def best_dates_page(call: CallbackQuery):
 async def best_venues(call: CallbackQuery):
     await _delete_previous_menu_message(call)
     await _answer_with_format_photo(
-        call.message, "Выбирай локацию 👇", reply_markup=await _best_venues_kb(), track_nav=True
+        call.message,
+        "Выбирай локацию 👇",
+        reply_markup=await _best_venues_kb(hide_menu=_best_kb_hide(call.message)),
+        track_nav=True,
     )
     await call.answer()
 
@@ -974,7 +1012,10 @@ async def best_venue_events(call: CallbackQuery):
         key=_event_sort_key,
     )
     if not events:
-        await call.message.answer("На этой площадке пока нет актуальных мероприятий.", reply_markup=await _best_venues_kb())
+        await call.message.answer(
+            "На этой площадке пока нет актуальных мероприятий.",
+            reply_markup=await _best_venues_kb(hide_menu=_best_kb_hide(call.message)),
+        )
         await call.answer()
         return
 
@@ -1020,7 +1061,10 @@ async def best_venue_date(call: CallbackQuery):
         key=_event_sort_key,
     )
     if not events:
-        await call.message.answer("Это мероприятие уже прошло 😊", reply_markup=await _best_venues_kb())
+        await call.message.answer(
+            "Это мероприятие уже прошло 😊",
+            reply_markup=await _best_venues_kb(hide_menu=_best_kb_hide(call.message)),
+        )
         await call.answer()
         return
     if len(events) == 1:
@@ -1051,7 +1095,10 @@ async def best_date(call: CallbackQuery):
     date = call.data.replace("best_date_", "", 1)
     events = [e for e in await load_events("best") if e["date"] == date]
     if not events:
-        await call.message.answer("Это мероприятие уже прошло 😊 Выбери новую дату!", reply_markup=await _best_dates_kb())
+        await call.message.answer(
+            "Это мероприятие уже прошло 😊 Выбери новую дату!",
+            reply_markup=await _best_dates_kb(hide_menu=_best_kb_hide(call.message)),
+        )
         await call.answer()
         return
     if len(events) == 1:
@@ -1089,7 +1136,10 @@ async def best_event(call: CallbackQuery):
             telegram_id=call.from_user.id,
         )
     else:
-        await call.message.answer("Мероприятие уже прошло 😊 Выбери новую дату!", reply_markup=await _best_dates_kb())
+        await call.message.answer(
+            "Мероприятие уже прошло 😊 Выбери новую дату!",
+            reply_markup=await _best_dates_kb(hide_menu=_best_kb_hide(call.message)),
+        )
     await call.answer()
 
 

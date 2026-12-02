@@ -70,6 +70,7 @@ CASE
     THEN 'offline_gift'
   WHEN {_BOT_START_PAYLOAD_RAW} = 'quick_booking' THEN 'quick_booking'
   WHEN {_BOT_START_PAYLOAD_RAW} = 'afisha_plat' THEN 'afisha_plat'
+  WHEN {_BOT_START_PAYLOAD_RAW} = 'booking_best' THEN 'booking_best'
   ELSE NULL
 END
 """.strip()

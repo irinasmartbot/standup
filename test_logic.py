@@ -967,6 +967,43 @@ def test_vk_platka_flow():
     print("vk platka flow: OK")
 
 
+def test_booking_best_deeplink():
+    from pathlib import Path
+
+    from bot.admin.vk_entry import FLOWS, MINI_APP_DIRECT_FLOWS, parse_mini_app_flow
+
+    assert parse_mini_app_flow("booking_best") == "booking_best"
+    assert parse_mini_app_flow("#flow=booking_best") == "booking_best"
+    assert parse_mini_app_flow("standup_booking_best") == "booking_best"
+    assert parse_mini_app_flow("best") == ""
+    assert parse_mini_app_flow("platka") == "platka"
+    assert "booking_best" in FLOWS
+    assert FLOWS["booking_best"]["ref"] == "standup_booking_best"
+    assert "booking_best" in MINI_APP_DIRECT_FLOWS
+
+    start_src = Path("bot/handlers/start.py").read_text(encoding="utf-8")
+    assert "BOOKING_BEST_START" in start_src
+    assert "hide_menu=True" in start_src
+    assert "hide_menu=False" in start_src
+    config_src = Path("bot/config.py").read_text(encoding="utf-8")
+    assert 'BOOKING_BEST_START = "booking_best"' in config_src
+    formats_src = Path("bot/handlers/formats.py").read_text(encoding="utf-8")
+    assert "async def best_format_entry(message, *, hide_menu: bool = False)" in formats_src
+    assert "if not hide_menu:" in formats_src
+    entry_src = Path("bot/admin/vk_entry.py").read_text(encoding="utf-8")
+    assert 'if flow_key == "booking_best"' in entry_src
+    assert 'booking_best: "booking_best"' in entry_src
+    assert 'payload_extra={"bdl": 1}' in entry_src
+    app_src = Path("bot/vk/app.py").read_text(encoding="utf-8")
+    assert "_is_booking_best_ref" in app_src
+    assert 'cmd == "booking_best"' in app_src
+    assert "include_menu=False" in app_src
+    assert 'payload_extra={"bdl": 1}' in app_src
+    assert "def event_search_keyboard(" in app_src
+    assert "include_menu: bool = True" in app_src
+    print("booking_best deeplink: OK")
+
+
 def test_offline_gift_stale_event_recovery():
     from unittest.mock import patch
 
@@ -1423,6 +1460,7 @@ async def main():
     test_tg_check_dates_back_uses_random_photo()
     test_vk_dates_card_back_uses_random_photo()
     test_vk_platka_flow()
+    test_booking_best_deeplink()
     test_offline_gift_stale_event_recovery()
     test_vk_raffle_vs_show_gift_routing()
     test_vk_chek_list_flow()

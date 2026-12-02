@@ -8,7 +8,7 @@
 3) пробуем открыть приложение VK (не сайт vk.com)
 
 GET  /vk/booking | /vk/residents | /vk/platka | /vk/raffle | /vk/offline-gift
-     Mini App direct: residents | platka | chek_list | new_stata_all | certificate
+     Mini App direct: residents | platka | booking_best | chek_list | new_stata_all | certificate
 POST /vk/entry
 """
 
@@ -69,6 +69,13 @@ FLOWS: dict[str, dict[str, Any]] = {
         "lead": "Разрешите сообщения — пришлём платные форматы BEST, Хитлото и Елку для взрослых в личку VK.",
         "ref": "standup_platka",
     },
+    "booking_best": {
+        "title": "BEST",
+        "headline": "StandUp BEST",
+        "button": "Выбрать BEST",
+        "lead": "Разрешите сообщения — пришлём выбор дат StandUp BEST в личку VK.",
+        "ref": "standup_booking_best",
+    },
     "chek_list": {
         "title": "Чек-лист",
         "headline": "Чек-лист участников розыгрыша на шоу",
@@ -112,6 +119,7 @@ MINI_APP_VISIBLE_FLOWS: tuple[str, ...] = ("booking", "raffle", "offline_gift")
 MINI_APP_DIRECT_FLOWS: tuple[str, ...] = (
     "residents",
     "platka",
+    "booking_best",
     "chek_list",
     "new_stata_all",
     "start",
@@ -149,6 +157,8 @@ _FLOW_ALIASES: dict[str, str] = {
     "buy": "platka",
     "buy_ticket": "platka",
     "standup_platka": "platka",
+    "booking_best": "booking_best",
+    "standup_booking_best": "booking_best",
     "chek_list": "chek_list",
     "check_list": "chek_list",
     "checklist": "chek_list",
@@ -721,6 +731,32 @@ async def _send_flow_chain_body(
                 "check_venues",
                 dates_label="📅 Выбрать по дате",
                 venues_label="📍 Выбор по площадке",
+            ),
+            attachment=cover,
+        )
+        return
+
+    if flow_key == "booking_best":
+        from bot.db.analytics import EVENT_BRANCH_BEST
+        from bot.vk.app import BEST_ENTRY_TEXT, event_search_keyboard
+
+        track_event(
+            EVENT_BRANCH_BEST,
+            vk_id=int(vk_id),
+            channel="vkontakte",
+            props={"via": "mini_app_flow"},
+        )
+        cover = await _booking_cover_attachment(client, vk_id, settings)
+        await client.send_message(
+            vk_id,
+            BEST_ENTRY_TEXT,
+            keyboard=event_search_keyboard(
+                "best_date_page",
+                "best_venues",
+                dates_label="📅 Выбрать по дате",
+                venues_label="📍 Выбор по площадке",
+                include_menu=False,
+                payload_extra={"bdl": 1},
             ),
             attachment=cover,
         )
@@ -1449,6 +1485,8 @@ def _mini_app_html(default_flow: str = "") -> str:
     buy: "platka",
     buy_ticket: "platka",
     standup_platka: "platka",
+    booking_best: "booking_best",
+    standup_booking_best: "booking_best",
     chek_list: "chek_list",
     check_list: "chek_list",
     checklist: "chek_list",

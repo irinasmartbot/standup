@@ -42,6 +42,7 @@ https://vk.ru/app54704296#flow=start
 https://vk.com/app54704296_-225298932#flow=booking
 https://vk.ru/app54704296#flow=residents
 https://vk.ru/app54704296#flow=platka
+https://vk.ru/app54704296#flow=booking_best
 https://vk.com/app54704296_-225298932#flow=raffle
 https://vk.com/app54704296_-225298932#flow=offline_gift
 https://vk.ru/app54704296_-225298932#flow=chek_list
@@ -97,6 +98,7 @@ https://go.moscowstandupshow.ru/vk-mini/start/start
 https://go.moscowstandupshow.ru/vk-mini/start/booking
 https://go.moscowstandupshow.ru/vk-mini/start/residents
 https://go.moscowstandupshow.ru/vk-mini/start/platka
+https://go.moscowstandupshow.ru/vk-mini/start/booking_best
 https://go.moscowstandupshow.ru/vk-mini/start/raffle
 https://go.moscowstandupshow.ru/vk-mini/start/offline_gift
 https://go.moscowstandupshow.ru/vk-mini/start/chek_list
@@ -109,7 +111,7 @@ https://go.moscowstandupshow.ru/vk-mini/start/certificate
 1. Страница грузит OpenAPI-виджет «Разрешить сообщения от сообщества».
 2. Пользователь жмёт «Разрешить» → страница получает `vk_id`.
 3. Сразу `POST /vk/entry` → сообщество пишет в личку кнопку нужной ветки.
-4. VK-бот обрабатывает `cmd` (`book` / `platka` / `raffle` / `offline_gift`).
+4. VK-бот обрабатывает `cmd` (`book` / `platka` / `booking_best` / `raffle` / `offline_gift`).
 
 Писать «начать» не нужно.
 
@@ -170,7 +172,16 @@ https://go.moscowstandupshow.ru/vk/platka
 https://vk.com/write-225298932?ref=standup_platka
 ```
 
-Открывает в личке экран «Выбирай формат шоу» с кнопками STANDUP BEST, Хитлото и «В главное меню».
+Открывает в личке экран «Выбирай формат шоу» с кнопками STANDUP BEST, Хитлото, Ёлка и «В главное меню».
+
+Прямой вход только в BEST (без «Назад в меню» / «В главное меню»). Не путать с `platka` / `afisha_plat`:
+
+```text
+https://vk.ru/app54704296#flow=booking_best
+https://t.me/StandUp_Show_bot?start=booking_best
+```
+
+Из меню бота и по `?start=afisha_plat` / `#flow=platka` кнопка меню на BEST остаётся.
 
 ## Тест передачи источника в VK-бот
 

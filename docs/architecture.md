@@ -124,7 +124,8 @@ standup/
 - Ветки: билет за пост / билет за отзыв → модерация скрина → подписка на канал → даты BEST (кроме сегодня) → бронь на 1 гостя (`format=rozygrysh`)
 - Свои напоминания/аннуляция (отдельно от проверки материала)
 - Флаг `users.rozygrysh_used`; сброс при отмене/аннуляции
-- Deep link друга на платный BEST: `?start=afisha_plat`
+- Deep link друга на платный BEST: `?start=afisha_plat` (с кнопкой меню)
+- Прямой вход в выбор BEST без меню: `?start=booking_best` / VK `#flow=booking_best`
 - Нужны env: `MODERATION_CHAT_ID`, `CHANNEL_USERNAME`
 
 ### Форматы в плане
