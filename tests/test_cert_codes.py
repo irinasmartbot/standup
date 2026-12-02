@@ -187,18 +187,25 @@ class CertificateCodeTests(unittest.TestCase):
         hint = _number_step(NUMBER_NOT_FOUND_TEXT)
         self.assertEqual(hint["screen"], "cert_number_hint")
         self.assertTrue(number_hint_photo_path())
+        from unittest.mock import patch
+
         from bot.services.cert_electronic_image import render_electronic_certificate
-        from bot.services.cert_flow import submit_number
-        from bot.services.cert_texts import ELECTRONIC_CERT_SCREEN
+        from bot.services.cert_flow import _skip_site_registry, submit_number
+        from bot.services.cert_texts import ELECTRONIC_CERT_SCREEN, ELECTRONIC_FORMAT_TEXT
 
         blob = render_electronic_certificate("E-001")
         self.assertTrue(blob and blob.startswith(b"\xff\xd8"))
         import asyncio
 
-        demo = asyncio.run(submit_number({"id": 1, "code": ""}, "E-001"))
+        self.assertTrue(_skip_site_registry({"code": "E-001"}))
+        self.assertFalse(_skip_site_registry({"code": "0016"}))
+        with patch("bot.services.cert_flow.update_session"):
+            demo = asyncio.run(submit_number({"id": 1, "code": ""}, "E-001"))
         self.assertEqual(demo["screen"], ELECTRONIC_CERT_SCREEN)
-        self.assertEqual(demo["expect"], "number")
+        self.assertEqual(demo["expect"], "buttons")
         self.assertEqual(demo["image_code"], "E-001")
+        self.assertTrue(any(data.startswith("cert_fmt:") for _, data in demo["buttons"]))
+        self.assertIn("формат брони", ELECTRONIC_FORMAT_TEXT)
 
     def test_my_bookings_confirm_only_in_ticket_window(self):
         import os

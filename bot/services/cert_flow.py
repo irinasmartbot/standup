@@ -150,8 +150,9 @@ def _guest_error(exc: Exception) -> str:
 
 
 def _skip_site_registry(session: dict[str, Any] | None) -> bool:
-    """Рукописный номер ведущего не ищем на сайте: его там нет."""
-    return is_manual_host_code((session or {}).get("code") or "")
+    """Рукописный номер ведущего и демо E-001 на сайте не ищем."""
+    code = (session or {}).get("code") or ""
+    return is_manual_host_code(code) or is_electronic_demo_code(code)
 
 
 def _identity(session: dict[str, Any]) -> dict[str, str]:
@@ -217,9 +218,12 @@ async def submit_number(session: dict[str, Any], raw: str) -> dict[str, Any]:
     if is_preview_code(code):
         return _step(PREVIEW_TEXT, expect="number")
     if is_electronic_demo_code(code):
+        update_session(session["id"], code=code, state="need_format")
+        fmt = await ask_format()
         return _step(
             ELECTRONIC_DEMO_TEXT,
-            expect="number",
+            expect="buttons",
+            buttons=fmt["buttons"],
             screen=ELECTRONIC_CERT_SCREEN,
             image_code=code,
         )

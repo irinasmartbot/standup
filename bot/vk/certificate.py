@@ -30,7 +30,12 @@ from bot.services.cert_flow import (
     use_saved_phone,
 )
 from bot.services.cert_electronic_image import render_electronic_certificate
-from bot.services.cert_texts import ELECTRONIC_CERT_SCREEN, NUMBER_HINT_SCREEN, photo_ask_text
+from bot.services.cert_texts import (
+    ELECTRONIC_CERT_SCREEN,
+    ELECTRONIC_FORMAT_TEXT,
+    NUMBER_HINT_SCREEN,
+    photo_ask_text,
+)
 from bot.vk.formatting import format_vk_text
 from bot.vk.keyboards import VKKeyboardBuilder
 from bot.vk.raffle import download_screenshot_bytes, extract_photo_from_message
@@ -105,12 +110,17 @@ async def _send(client, peer_id: int, step: dict) -> None:
                 await client.send_message(
                     peer_id,
                     text,
-                    keyboard=keyboard,
                     attachment=attachment,
                 )
-                return
             except Exception:
                 logger.exception("electronic certificate photo failed")
+            if step.get("buttons"):
+                await client.send_message(
+                    peer_id,
+                    format_vk_text(ELECTRONIC_FORMAT_TEXT),
+                    keyboard=keyboard,
+                )
+                return
     await client.send_message(peer_id, text, keyboard=keyboard)
 
 

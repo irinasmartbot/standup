@@ -39,6 +39,7 @@ from bot.services.cert_electronic_image import render_electronic_certificate
 from bot.services.cert_texts import (
     APPROVED_TEXT,
     ELECTRONIC_CERT_SCREEN,
+    ELECTRONIC_FORMAT_TEXT,
     NUMBER_HINT_SCREEN,
     REJECT_TEXT,
     photo_ask_text,
@@ -147,14 +148,20 @@ async def _send_step(message: Message, step: dict):
         blob = render_electronic_certificate(str(step.get("image_code") or "E-001"))
         if blob:
             try:
-                return await message.answer_photo(
+                await message.answer_photo(
                     photo=BufferedInputFile(blob, filename="certificate.jpg"),
                     caption=text,
-                    reply_markup=markup,
                     parse_mode=parse_mode,
                 )
             except Exception:
                 logger.exception("electronic certificate photo failed")
+            if step.get("buttons"):
+                return await message.answer(
+                    ELECTRONIC_FORMAT_TEXT,
+                    reply_markup=markup,
+                    parse_mode=parse_mode,
+                )
+            return None
     if screen == "dates":
         photo = _format_cover(str(step.get("event_format") or ""))
         if photo:
