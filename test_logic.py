@@ -1004,6 +1004,20 @@ def test_booking_best_deeplink():
     print("booking_best deeplink: OK")
 
 
+def test_tg_platka_start():
+    from pathlib import Path
+
+    config_src = Path("bot/config.py").read_text(encoding="utf-8")
+    start_src = Path("bot/handlers/start.py").read_text(encoding="utf-8")
+    assert 'PAID_PLATKA_START = "platka"' in config_src
+    assert "PAID_PLATKA_START" in start_src
+    assert "send_buy_ticket_formats" in start_src
+    assert 'str(PAID_PLATKA_START).casefold()' in start_src
+    assert '"buy_ticket"' in start_src
+    assert '"standup_platka"' in start_src
+    print("tg platka start: OK")
+
+
 def test_offline_gift_stale_event_recovery():
     from unittest.mock import patch
 
@@ -1461,6 +1475,7 @@ async def main():
     test_vk_dates_card_back_uses_random_photo()
     test_vk_platka_flow()
     test_booking_best_deeplink()
+    test_tg_platka_start()
     test_offline_gift_stale_event_recovery()
     test_vk_raffle_vs_show_gift_routing()
     test_vk_chek_list_flow()

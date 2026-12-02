@@ -168,11 +168,12 @@ https://vk.ru/app54704296#flow=residents
 
 ```text
 https://vk.ru/app54704296#flow=platka
+https://t.me/StandUp_Show_bot?start=platka
 https://go.moscowstandupshow.ru/vk/platka
 https://vk.com/write-225298932?ref=standup_platka
 ```
 
-Открывает в личке экран «Выбирай формат шоу» с кнопками STANDUP BEST, Хитлото, Ёлка и «В главное меню».
+Открывает в личке экран «Выбирай формат шоу» с кнопками STANDUP BEST, Хитлото, Ёлка и «В главное меню». Telegram `?start=platka` — тот же экран, что кнопка «Купить билет».
 
 Прямой вход только в BEST (без «Назад в меню» / «В главное меню»). Не путать с `platka` / `afisha_plat`:
 
@@ -181,7 +182,7 @@ https://vk.ru/app54704296#flow=booking_best
 https://t.me/StandUp_Show_bot?start=booking_best
 ```
 
-Из меню бота и по `?start=afisha_plat` / `#flow=platka` кнопка меню на BEST остаётся.
+Из меню бота и по `?start=afisha_plat` кнопка меню на BEST остаётся. `?start=afisha_plat` — сразу BEST, не экран «Купить билет».
 
 ## Тест передачи источника в VK-бот
 

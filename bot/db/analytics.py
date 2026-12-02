@@ -71,6 +71,7 @@ CASE
   WHEN {_BOT_START_PAYLOAD_RAW} = 'quick_booking' THEN 'quick_booking'
   WHEN {_BOT_START_PAYLOAD_RAW} = 'afisha_plat' THEN 'afisha_plat'
   WHEN {_BOT_START_PAYLOAD_RAW} = 'booking_best' THEN 'booking_best'
+  WHEN {_BOT_START_PAYLOAD_RAW} IN ('platka', 'buy_ticket', 'standup_platka') THEN 'platka'
   ELSE NULL
 END
 """.strip()

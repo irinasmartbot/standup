@@ -126,6 +126,7 @@ standup/
 - Флаг `users.rozygrysh_used`; сброс при отмене/аннуляции
 - Deep link друга на платный BEST: `?start=afisha_plat` (с кнопкой меню)
 - Прямой вход в выбор BEST без меню: `?start=booking_best` / VK `#flow=booking_best`
+- Экран «Купить билет» (BEST / Хитлото / Ёлка): `?start=platka` / VK `#flow=platka`
 - Нужны env: `MODERATION_CHAT_ID`, `CHANNEL_USERNAME`
 
 ### Форматы в плане

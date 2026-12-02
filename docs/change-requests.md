@@ -27,6 +27,22 @@
 - <что нужно уточнить>
 ```
 
+## 2026-12-02 — Telegram-ссылка как VK platka
+
+Статус: done
+Владелец решения: Ирина
+Связано с: `?start=platka`, `#flow=platka`
+
+Описание:
+`https://t.me/StandUp_Show_bot?start=platka` открывает экран «Купить билет» (BEST / Хитлото / Ёлка) с кнопкой меню — как VK `#flow=platka`.
+
+Зачем:
+Нужна парная ссылка для Telegram.
+
+Границы:
+- Входит: start payload `platka` (алиасы `buy_ticket`, `standup_platka`).
+- Не входит: менять `afisha_plat` и `booking_best`.
+
 ## 2026-12-02 — Ссылки booking_best сразу в выбор BEST
 
 Статус: done

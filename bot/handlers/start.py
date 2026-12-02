@@ -15,6 +15,7 @@ from bot.config import (
     MANAGER_LINK,
     BOOKING_BEST_START,
     PAID_BEST_START,
+    PAID_PLATKA_START,
     TEST_ADMIN_IDS,
 )
 from bot.db.analytics import (
@@ -583,6 +584,21 @@ async def start(message: Message, state: FSMContext, command: CommandObject):
         from bot.handlers.formats import best_format_entry
 
         await best_format_entry(message, hide_menu=True)
+        return
+
+    if payload_key in {
+        str(PAID_PLATKA_START).casefold(),
+        "buy_ticket",
+        "standup_platka",
+    }:
+        from bot.handlers.formats import send_buy_ticket_formats
+
+        track_event(
+            EVENT_CMD_BUY_TICKET,
+            telegram_id=message.from_user.id,
+            props={"via": "deeplink"},
+        )
+        await send_buy_ticket_formats(message)
         return
 
     if payload == PAID_BEST_START or payload_key == str(PAID_BEST_START).casefold():

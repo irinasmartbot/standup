@@ -3403,6 +3403,9 @@ def _analytics_tab(report: dict, filters: dict) -> str:
         "quick_booking": "вход быстрая бронь",
         "afisha_plat": "вход платный BEST",
         "booking_best": "вход BEST без меню",
+        "platka": "вход купить билет",
+        "buy_ticket": "вход купить билет",
+        "standup_platka": "вход купить билет",
     }
     payload_rows = []
     for row in report.get("starts_by_payload") or []:
