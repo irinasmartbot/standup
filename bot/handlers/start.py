@@ -508,7 +508,13 @@ async def start(message: Message, state: FSMContext, command: CommandObject):
                 message.from_user.id,
             )
 
-    from bot.services.cert_codes import looks_like_certificate_start
+    from bot.services.cert_codes import looks_like_certificate_start, looks_like_electronic_start
+
+    if looks_like_electronic_start(raw_payload) or payload_key == "certificate_e":
+        from bot.handlers.certificate import begin_telegram
+
+        await begin_telegram(message, state, "certificate_e")
+        return
 
     if looks_like_certificate_start(raw_payload) or payload_key == "certificate":
         from bot.handlers.certificate import begin_telegram

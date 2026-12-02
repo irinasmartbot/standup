@@ -8,6 +8,7 @@ from bot.services.cert_codes import (
     is_manual_host_code,
     is_preview_code,
     looks_like_certificate_start,
+    looks_like_electronic_start,
     normalize_certificate_code,
     parse_certificate_start,
     safe_ref,
@@ -19,6 +20,7 @@ from bot.services.cert_texts import (
     FORMAT_ASK_TEXT,
     NUMBER_NOT_FOUND_TEXT,
     PHOTO_ASK_TEMPLATE,
+    START_ELECTRONIC_TEXT,
     START_TEXT,
     photo_ask_text,
     booked_thanks_text,
@@ -64,6 +66,9 @@ class CertificateCodeTests(unittest.TestCase):
         self.assertEqual(parse_certificate_start("certificate"), ("", ""))
         self.assertTrue(looks_like_certificate_start("msscert_TOKEN"))
         self.assertTrue(looks_like_certificate_start("certificate"))
+        self.assertFalse(looks_like_certificate_start("certificate_e"))
+        self.assertTrue(looks_like_electronic_start("certificate_e"))
+        self.assertFalse(looks_like_electronic_start("certificate"))
         self.assertFalse(looks_like_certificate_start("standup_rozygr"))
 
     def test_telegram_file_id_from_photo_ref(self):
@@ -151,6 +156,9 @@ class CertificateCodeTests(unittest.TestCase):
         self.assertIn("Подтвердить бронь", reminder)
         self.assertNotIn("Получить билет", reminder)
         self.assertIn("по твоему бумажному сертификату", START_TEXT)
+        self.assertIn("демо электронного сертификата", START_ELECTRONIC_TEXT)
+        self.assertIn("E-001", START_ELECTRONIC_TEXT)
+        self.assertNotIn("бумажному", START_ELECTRONIC_TEXT)
         self.assertIn("отсканировал QR", START_TEXT)
         self.assertIn("соответствующее поле", START_TEXT)
         self.assertIn("в формате 00XX.", START_TEXT)

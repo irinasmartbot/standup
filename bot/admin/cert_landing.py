@@ -10,8 +10,8 @@ from html import escape
 from aiohttp import web
 
 DEMO_CODE = "E-001"
-TG_URL = "https://telegram.me/StandUp_Show_bot?start=certificate"
-VK_URL = "https://vk.ru/app54704296#flow=certificate"
+TG_URL = "https://telegram.me/StandUp_Show_bot?start=certificate_e"
+VK_URL = "https://vk.ru/app54704296#flow=certificate_e"
 
 
 def landing_html(*, code: str = DEMO_CODE) -> str:

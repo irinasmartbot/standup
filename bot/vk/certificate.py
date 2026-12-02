@@ -6,7 +6,11 @@ import logging
 from typing import Any
 
 from bot.db.cert_store import get_draft
-from bot.services.cert_codes import looks_like_certificate_start, normalize_certificate_code
+from bot.services.cert_codes import (
+    looks_like_certificate_start,
+    looks_like_electronic_start,
+    normalize_certificate_code,
+)
 from bot.services.cert_flow import (
     ask_dates,
     ask_events,
@@ -111,7 +115,7 @@ async def _send(client, peer_id: int, step: dict) -> None:
 
 
 def is_certificate_ref(raw_ref: str, ref_source: str = "") -> bool:
-    if looks_like_certificate_start(raw_ref):
+    if looks_like_certificate_start(raw_ref) or looks_like_electronic_start(raw_ref):
         return True
     return (ref_source or "").strip().casefold() == "mss_certificate" and bool((raw_ref or "").strip())
 

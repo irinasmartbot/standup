@@ -97,6 +97,13 @@ FLOWS: dict[str, dict[str, Any]] = {
         "lead": "Разрешите сообщения — продолжим бронь по сертификату в личке VK.",
         "ref": "msscert",
     },
+    "certificate_e": {
+        "title": "Электронный сертификат",
+        "headline": "Демо электронного сертификата",
+        "button": "Электронный сертификат",
+        "lead": "Разрешите сообщения — продолжим демо сертификата в личке VK.",
+        "ref": "certificate_e",
+    },
 }
 
 # После модерации снова показываем все входные сценарии mini app.
@@ -109,6 +116,7 @@ MINI_APP_DIRECT_FLOWS: tuple[str, ...] = (
     "new_stata_all",
     "start",
     "certificate",
+    "certificate_e",
 )
 EXPIRED_DIRECT_FLOWS: frozenset[str] = frozenset(
     {
@@ -824,6 +832,12 @@ async def _send_flow_chain_body(
         from bot.vk.certificate import begin_from_ref
 
         await begin_from_ref(client, int(vk_id), int(vk_id), "certificate", "")
+        return
+
+    if flow_key == "certificate_e":
+        from bot.vk.certificate import begin_from_ref
+
+        await begin_from_ref(client, int(vk_id), int(vk_id), "certificate_e", "")
         return
 
     from bot.db.crud import get_offline_gift_today_events
@@ -2210,7 +2224,7 @@ async def mini_app_start(request: web.Request) -> web.Response:
     source = _request_source(request)
     _remember_mini_flow(request, flow_key)
     settings = load_vk_settings()
-    if flow_key == "certificate":
+    if flow_key in {"certificate", "certificate_e"}:
         target = _mini_app_vk_url(settings, flow_key, short=True)
     else:
         target = _mini_app_vk_url(

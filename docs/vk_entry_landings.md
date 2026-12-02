@@ -7,6 +7,8 @@
 ```text
 https://go.moscowstandupshow.ru/sertifikat-e
 https://go.moscowstandupshow.ru/sertifikat-e/vf1frwhjz9
+
+Кнопки ведут в `?start=certificate_e` и `#flow=certificate_e` — отдельное приветствие, не бумажный текст.
 ```
 
 ## Ссылки

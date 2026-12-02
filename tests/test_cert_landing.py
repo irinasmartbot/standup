@@ -12,6 +12,8 @@ class CertLandingTests(unittest.TestCase):
         html = landing_html()
         self.assertIn(DEMO_CODE, html)
         self.assertIn(TG_URL, html)
+        self.assertIn("start=certificate_e", html)
+        self.assertIn("flow=certificate_e", html)
         self.assertIn(VK_URL, html)
         self.assertIn("Электронный сертификат", html)
         self.assertNotIn("?ref=", html)

@@ -60,6 +60,11 @@ def looks_like_certificate_start(raw: str | None) -> bool:
     return low.startswith("msscert") or low in {"mss_certificate", "certificate"}
 
 
+def looks_like_electronic_start(raw: str | None) -> bool:
+    """Вход с демо-страницы go…/sertifikat-e, не бумажный сертификат."""
+    return (raw or "").strip().casefold() in {"certificate_e", "electronic"}
+
+
 def telegram_file_id_from_photo_ref(photo_ref: str | None) -> str:
     """Достать Telegram file_id из photo_ref сессии. Иначе пустая строка."""
     raw = (photo_ref or "").strip()

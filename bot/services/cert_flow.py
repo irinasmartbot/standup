@@ -30,6 +30,7 @@ from bot.services.cert_codes import (
     is_electronic_demo_code,
     is_manual_host_code,
     is_preview_code,
+    looks_like_electronic_start,
     normalize_certificate_code,
     safe_ref,
 )
@@ -61,6 +62,7 @@ from bot.services.cert_texts import (
     ELECTRONIC_DEMO_TEXT,
     NUMBER_HINT_SCREEN,
     NUMBER_NOT_FOUND_TEXT,
+    START_ELECTRONIC_TEXT,
     START_TEXT,
     START_WORDS,
     PENDING_TEXT,
@@ -183,7 +185,8 @@ async def begin(
         peer_id=peer_id,
         state="await_number",
     )
-    return _step(START_TEXT, expect="number")
+    greeting = START_ELECTRONIC_TEXT if looks_like_electronic_start(raw) else START_TEXT
+    return _step(greeting, expect="number")
 
 
 async def _accept_resolved(session: dict[str, Any], data: dict[str, Any], *, typed: str) -> dict[str, Any]:
