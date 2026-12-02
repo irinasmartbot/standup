@@ -25,7 +25,8 @@ from bot.services.cert_flow import (
     submit_photo,
     use_saved_phone,
 )
-from bot.services.cert_texts import NUMBER_HINT_SCREEN, photo_ask_text
+from bot.services.cert_electronic_image import render_electronic_certificate
+from bot.services.cert_texts import ELECTRONIC_CERT_SCREEN, NUMBER_HINT_SCREEN, photo_ask_text
 from bot.vk.formatting import format_vk_text
 from bot.vk.keyboards import VKKeyboardBuilder
 from bot.vk.raffle import download_screenshot_bytes, extract_photo_from_message
@@ -88,6 +89,24 @@ async def _send(client, peer_id: int, step: dict) -> None:
                 return
             except Exception:
                 logger.exception("certificate number hint photo failed")
+    if step.get("screen") == ELECTRONIC_CERT_SCREEN:
+        blob = render_electronic_certificate(str(step.get("image_code") or "E-001"))
+        if blob:
+            try:
+                attachment = await client.upload_message_photo(
+                    peer_id,
+                    blob,
+                    filename="certificate.jpg",
+                )
+                await client.send_message(
+                    peer_id,
+                    text,
+                    keyboard=keyboard,
+                    attachment=attachment,
+                )
+                return
+            except Exception:
+                logger.exception("electronic certificate photo failed")
     await client.send_message(peer_id, text, keyboard=keyboard)
 
 

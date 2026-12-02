@@ -2,6 +2,13 @@
 
 Публичные ссылки на `go.moscowstandupshow.ru` без логина админки.
 
+Демо одной страницы электронного сертификата: кнопки TG/VK, в боте номер `E-001` рисует картинку без QR. Можно вводить много раз. Пачки из 100 токенов нет.
+
+```text
+https://go.moscowstandupshow.ru/sertifikat-e
+https://go.moscowstandupshow.ru/sertifikat-e/vf1frwhjz9
+```
+
 ## Ссылки
 
 ```text

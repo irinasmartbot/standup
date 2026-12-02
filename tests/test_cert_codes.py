@@ -4,6 +4,7 @@ from datetime import timedelta
 import unittest
 
 from bot.services.cert_codes import (
+    is_electronic_demo_code,
     is_manual_host_code,
     is_preview_code,
     looks_like_certificate_start,
@@ -44,6 +45,9 @@ class CertificateCodeTests(unittest.TestCase):
         self.assertFalse(is_manual_host_code("0007"))
         self.assertFalse(is_manual_host_code("201"))
         self.assertFalse(is_manual_host_code("201/"))
+        self.assertTrue(is_electronic_demo_code("e-001"))
+        self.assertTrue(is_electronic_demo_code("E-001"))
+        self.assertFalse(is_electronic_demo_code("0016"))
         import os
 
         os.environ.setdefault("BOT_TOKEN", "123456789:" + ("A" * 35))
@@ -175,6 +179,18 @@ class CertificateCodeTests(unittest.TestCase):
         hint = _number_step(NUMBER_NOT_FOUND_TEXT)
         self.assertEqual(hint["screen"], "cert_number_hint")
         self.assertTrue(number_hint_photo_path())
+        from bot.services.cert_electronic_image import render_electronic_certificate
+        from bot.services.cert_flow import submit_number
+        from bot.services.cert_texts import ELECTRONIC_CERT_SCREEN
+
+        blob = render_electronic_certificate("E-001")
+        self.assertTrue(blob and blob.startswith(b"\xff\xd8"))
+        import asyncio
+
+        demo = asyncio.run(submit_number({"id": 1, "code": ""}, "E-001"))
+        self.assertEqual(demo["screen"], ELECTRONIC_CERT_SCREEN)
+        self.assertEqual(demo["expect"], "number")
+        self.assertEqual(demo["image_code"], "E-001")
 
     def test_my_bookings_confirm_only_in_ticket_window(self):
         import os

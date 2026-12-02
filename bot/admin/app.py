@@ -7176,7 +7176,9 @@ def create_app(config: AdminConfig | None = None) -> web.Application:
     app.router.add_get("/admin/logout", logout_page)
     # Публичные VK-ленды (без admin auth); nginx не закрывает /vk/*
     vk_entry.register_routes(app)
-    from bot.admin import posters as admin_posters
+    from bot.admin import cert_landing, posters as admin_posters
+
+    cert_landing.register_routes(app)
 
     admin_posters.register_routes(app)
     return app

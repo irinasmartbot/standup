@@ -30,6 +30,11 @@ def is_preview_code(code: str | None) -> bool:
     return (code or "").upper().startswith("TEST")
 
 
+def is_electronic_demo_code(code: str | None) -> bool:
+    """Демо электронного сертификата: один номер, можно вводить много раз."""
+    return (code or "").strip().upper() == "E-001"
+
+
 def parse_certificate_start(raw: str | None) -> tuple[str, str]:
     """Вернуть (handoff_token, code).
 

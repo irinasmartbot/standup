@@ -27,6 +27,7 @@ from bot.db.cert_store import (
 )
 from bot.db.crud import create_booking, update_booking_status
 from bot.services.cert_codes import (
+    is_electronic_demo_code,
     is_manual_host_code,
     is_preview_code,
     normalize_certificate_code,
@@ -56,6 +57,8 @@ from bot.services.cert_texts import (
     MISMATCH_TEXT,
     NAME_ASK_TEXT,
     NUMBER_ASK_TEXT,
+    ELECTRONIC_CERT_SCREEN,
+    ELECTRONIC_DEMO_TEXT,
     NUMBER_HINT_SCREEN,
     NUMBER_NOT_FOUND_TEXT,
     START_TEXT,
@@ -104,6 +107,7 @@ def _step(
     layout: str | None = None,
     html: bool = True,
     booking_id: int | None = None,
+    image_code: str | None = None,
 ) -> dict[str, Any]:
     return {
         "text": text,
@@ -115,6 +119,7 @@ def _step(
         "layout": layout,
         "html": html,
         "booking_id": booking_id,
+        "image_code": image_code,
     }
 
 
@@ -208,6 +213,13 @@ async def submit_number(session: dict[str, Any], raw: str) -> dict[str, Any]:
         return _step(NUMBER_ASK_TEXT, expect="number")
     if is_preview_code(code):
         return _step(PREVIEW_TEXT, expect="number")
+    if is_electronic_demo_code(code):
+        return _step(
+            ELECTRONIC_DEMO_TEXT,
+            expect="number",
+            screen=ELECTRONIC_CERT_SCREEN,
+            image_code=code,
+        )
     known = normalize_certificate_code(session.get("code") or "")
     if known and code != known:
         return _step(MISMATCH_TEXT, expect="number")

@@ -126,6 +126,7 @@ _EXCLUDED_RANDOM_COVER_NAMES = frozenset(
         "photo_2026-10-02_19-50-45.jpg",
         "pushkin-2026-09-15.jpg",
         "cert_number_hint.jpg",
+        "cert_electronic_blank.jpg",
     }
 )
 

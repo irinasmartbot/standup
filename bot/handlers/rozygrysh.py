@@ -123,6 +123,7 @@ SYSTEM_PHOTO_FILES = {
     "photo_2026-10-02_19-50-45.jpg",
     "pushkin-2026-09-15.jpg",
     "cert_number_hint.jpg",
+    "cert_electronic_blank.jpg",
 }
 RAFFLE_DATES_PAGE_SIZE = 10
 RAFFLE_DATES_CAPTION = "Выбирай дату мероприятия в рамках розыгрыша 👇"
