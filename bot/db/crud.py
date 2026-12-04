@@ -2764,6 +2764,8 @@ def get_manager_stata_bookings_for_date(
                 SELECT
                     e.id AS event_id,
                     e.format AS event_format,
+                    b.format AS booking_format,
+                    to_char(e.event_date, 'DD.MM.YYYY') AS event_date,
                     to_char(e.event_time, 'HH24:MI') AS event_time,
                     COALESCE(e.location, '') AS location,
                     COALESCE(e.address, '') AS address,
@@ -2790,14 +2792,16 @@ def get_manager_stata_bookings_for_date(
         {
             "event_id": int(row[0]),
             "event_format": row[1] or "",
-            "event_time": row[2] or "",
-            "location": row[3] or "",
-            "address": row[4] or "",
-            "name": row[5] or "",
-            "phone": row[6] or "",
-            "guests": int(row[7] or 0),
-            "status": row[8] or "",
-            "booking_id": int(row[9]),
+            "booking_format": row[2] or "",
+            "event_date": row[3] or "",
+            "event_time": row[4] or "",
+            "location": row[5] or "",
+            "address": row[6] or "",
+            "name": row[7] or "",
+            "phone": row[8] or "",
+            "guests": int(row[9] or 0),
+            "status": row[10] or "",
+            "booking_id": int(row[11]),
         }
         for row in rows
     ]

@@ -23,7 +23,9 @@ from bot.db.crud import (
     get_manager_stata_dates,
 )
 from bot.utils.phone import format_stata_phone
+from bot.utils.elka_rehearsal import is_elka_rehearsal_slot
 from bot.utils.show_formats import (
+    ELKA,
     MANAGER_STATA_BOOKING_FORMATS,
     MANAGER_STATA_FORMATS,
     RESIDENTS,
@@ -160,7 +162,14 @@ def _show_header(row: dict) -> str:
     else:
         venue = location or address
     fmt = (row.get("event_format") or "").strip().lower()
-    suffix = " · резиденты" if fmt == RESIDENTS else ""
+    booking_fmt = (row.get("booking_format") or "").strip().lower()
+    suffix = ""
+    if fmt == RESIDENTS:
+        suffix = " · резиденты"
+    elif booking_fmt == ELKA or is_elka_rehearsal_slot(
+        row.get("event_date"), time, location
+    ):
+        suffix = " · репетиция ёлки"
     if time and venue:
         return f"{escape(time)} - {escape(venue)}{suffix}"
     if time:

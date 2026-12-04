@@ -1171,6 +1171,13 @@ def _booking_table(
 def _event_format_badge(event: dict) -> str:
     """Show проверка/розыгрыш; for BEST-events with raffle bookings prefer розыгрыш."""
     fmt = event.get("format") or ""
+    booking_fmts = {
+        (booking.get("format") or "").strip()
+        for booking in (event.get("bookings") or [])
+        if (booking.get("format") or "").strip()
+    }
+    if "elka" in booking_fmts:
+        fmt = "elka"
     label = FORMAT_LABELS.get(fmt)
     if not label:
         for booking in event.get("bookings") or []:
@@ -2195,6 +2202,7 @@ def _bookings_tab(dashboard: dict, filters: dict) -> str:
     sections = []
     for fmt, title in (
         ("proverka", "Проверка материала"),
+        ("elka", "Репетиция ёлки"),
         ("residents", "StandUp Сольники от резидентов"),
         ("rozygrysh", "Розыгрыш"),
         ("certificate", "Сертификат"),

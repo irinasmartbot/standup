@@ -1483,6 +1483,7 @@ def test_elka_rehearsal_mailing_and_ticket():
     admin_src = Path("bot/admin/app.py").read_text(encoding="utf-8")
     assert 'booking_format="elka"' in booking_src
     assert '"elka": "елка"' in admin_src
+    assert '("elka", "Репетиция ёлки")' in admin_src
     elka_src = Path("bot/utils/elka_rehearsal.py").read_text(encoding="utf-8")
     assert "Сбор гостей с 18:30, начало в 19:00" in elka_src
     assert "rehearsal_time_line" in booking_src
@@ -1495,6 +1496,40 @@ def test_elka_rehearsal_mailing_and_ticket():
     assert "can_change_date" in start_src
     assert "include_change_date" in vk_booking_src
     assert "can_change_date" in vk_mb_src
+    from bot.handlers.manager_stata import _show_header
+
+    elka_header = _show_header(
+        {
+            "event_date": "07.12.2026",
+            "event_time": "19:00",
+            "location": "Temple Bar",
+            "address": "Temple Bar, м. Курская, Нижний Сусальный переулок, дом 5, стр. 4а",
+            "event_format": "proverka",
+            "booking_format": "elka",
+        }
+    )
+    assert elka_header.startswith("19:00 - Temple Bar")
+    assert elka_header.endswith(" · репетиция ёлки")
+    residents_header = _show_header(
+        {
+            "event_time": "20:00",
+            "location": "ESCOBAR",
+            "address": "м. Площадь Ильича",
+            "event_format": "residents",
+            "booking_format": "residents",
+        }
+    )
+    assert residents_header.endswith(" · резиденты")
+    check_header = _show_header(
+        {
+            "event_date": "08.12.2026",
+            "event_time": "19:00",
+            "location": "Temple Bar",
+            "event_format": "proverka",
+            "booking_format": "proverka",
+        }
+    )
+    assert "репетиция" not in check_header
     print("elka rehearsal mailing and ticket: OK")
 
 
