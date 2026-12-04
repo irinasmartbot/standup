@@ -2948,14 +2948,6 @@ class VKBotApp:
                 await self._send_raffle_start(peer_id, vk_id)
                 return
             if followup_is_elka_rehearsal_flow(follow):
-                if not claim_mail_followup_send(user_id=int(vk_id), text=follow or ""):
-                    logger.info(
-                        "Skip duplicate mailing elka rehearsal peer_id=%s vk_id=%s cid=%s",
-                        peer_id,
-                        vk_id,
-                        cid,
-                    )
-                    return
                 from bot.utils.elka_rehearsal import (
                     ELKA_REHEARSAL_MISSING_TEXT,
                     find_elka_rehearsal_event,

@@ -59,18 +59,6 @@ async def mailing_followup(call: CallbackQuery, state: FSMContext) -> None:
         return
 
     if followup_is_elka_rehearsal_flow(text):
-        user_id = int(call.from_user.id) if call.from_user else 0
-        if user_id and not claim_mail_followup_send(user_id=user_id, text=text):
-            logger.info(
-                "Skip duplicate mailing elka rehearsal tg_id=%s campaign=%s",
-                user_id,
-                raw,
-            )
-            try:
-                await call.answer()
-            except Exception:
-                pass
-            return
         from bot.handlers.booking import start_elka_rehearsal_booking_from_call
 
         await start_elka_rehearsal_booking_from_call(call, state)

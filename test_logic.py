@@ -1474,7 +1474,9 @@ def test_elka_rehearsal_mailing_and_ticket():
     vk_src = Path("bot/vk/app.py").read_text(encoding="utf-8")
     tab_src = Path("bot/admin/mailing_tab.py").read_text(encoding="utf-8")
     assert "start_elka_rehearsal_booking_from_call" in mailing_src
+    assert "Skip duplicate mailing elka rehearsal" not in mailing_src
     assert "followup_is_elka_rehearsal_flow" in vk_src
+    assert "Skip duplicate mailing elka rehearsal" not in vk_src
     assert 'name="starts_elka_rehearsal"' in tab_src
     assert "Зарегистрироваться" in tab_src
     booking_src = Path("bot/handlers/booking.py").read_text(encoding="utf-8")
