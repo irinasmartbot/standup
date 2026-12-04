@@ -5,7 +5,7 @@ from typing import Optional
 import psycopg
 
 from bot.config import BOOKINGS_SOURCE, DATABASE_URL, DB_PATH
-from bot.utils.show_formats import OFFLINE_GIFT_EVENT_FORMATS
+from bot.utils.show_formats import MY_BOOKINGS_FORMATS, OFFLINE_GIFT_EVENT_FORMATS
 
 
 BOOKING_SELECT_SQL = """
@@ -1102,6 +1102,7 @@ def get_user_bookings_for_commands(telegram_id=None, status=None, *, vk_id=None)
                 user_sql = "u.telegram_id = %s"
                 user_param = telegram_id
             params = (user_param, status) if status else (user_param,)
+            formats_sql = ", ".join("'" + fmt.replace("'", "''") + "'" for fmt in MY_BOOKINGS_FORMATS)
             cur.execute(
                 f"""
                 SELECT
@@ -1120,7 +1121,7 @@ def get_user_bookings_for_commands(telegram_id=None, status=None, *, vk_id=None)
                 JOIN users u ON u.id = b.user_id
                 JOIN events e ON e.id = b.event_id
                 WHERE {user_sql}
-                  AND b.format IN ('proverka', 'rozygrysh', 'residents', 'certificate')
+                  AND b.format IN ({formats_sql})
                   {status_sql}
                   AND e.event_date >= (now() AT TIME ZONE 'Europe/Moscow')::date
                 ORDER BY e.event_date ASC, e.event_time ASC, b.id ASC

@@ -188,6 +188,8 @@ def _format_label(format_name: str) -> str:
         return "Проверка материала"
     if format_name == "residents":
         return RESIDENTS_LABEL
+    if format_name == "elka":
+        return "Ёлка для взрослых"
     return format_name
 
 
@@ -198,15 +200,18 @@ MY_BOOKINGS_INTRO = (
 
 def _booking_command_text(row, page: int = 0, total: int = 1) -> str:
     _, format_name, status, event_date, event_time, address, location, guests, *_ = row
+    from bot.utils.elka_rehearsal import rehearsal_time_line
+
     position = f" {page + 1}/{total}" if total > 1 else ""
     title = escape(_format_label(format_name))
     # Счётчик броней — рядом с типом, строку «Ваши активные брони» не показываем
     title_line = f"<b>{title}</b>{position}" if position else f"<b>{title}</b>"
+    time_line = rehearsal_time_line(event_date, event_time, location)
     lines = [
         f"<b><i>{escape(MY_BOOKINGS_INTRO)}</i></b>",
         "",
         title_line,
-        f"📅 {escape(event_date)} в {escape(event_time)}",
+        f"📅 {escape(event_date)} в {escape(time_line)}",
         f"📍 {escape(location or '')}",
         f"Адрес: {escape(address or '')}",
         f"Гостей: {guests}",
@@ -222,10 +227,13 @@ def _booking_command_text(row, page: int = 0, total: int = 1) -> str:
 
 def _ticket_command_caption(row) -> str:
     _, format_name, _, event_date, event_time, address, location, *_ = row
+    from bot.utils.elka_rehearsal import rehearsal_time_line
+
+    time_line = rehearsal_time_line(event_date, event_time, location)
     return (
         f"<b>Билет по брони</b>\n\n"
         f"{escape(_format_label(format_name))}\n"
-        f"📅 {escape(event_date)} в {escape(event_time)}\n"
+        f"📅 {escape(event_date)} в {escape(time_line)}\n"
         f"📍 {escape(location or '')}\n"
         f"Адрес: {escape(address or '')}"
     )
@@ -239,13 +247,17 @@ def _ticket_command_photo(row):
 
 
 def _booking_command_kb(row, page: int = 0, total: int = 1):
-    booking_id, format_name, status, event_date, *_ = row
+    booking_id, format_name, status, event_date, event_time, _address, location, *_ = row
     from bot.utils.booking_texts import ticket_window_open
+    from bot.utils.elka_rehearsal import allow_change_date
     from bot.utils.show_formats import FREE_BOOKING_FORMATS
 
     kb = InlineKeyboardBuilder()
     action_count = 0
     can_change_guests = format_name in FREE_BOOKING_FORMATS
+    can_change_date = allow_change_date(
+        event_date=event_date, event_time=event_time, event_location=location
+    )
 
     if format_name == "certificate":
         if status == "booked":
@@ -262,9 +274,12 @@ def _booking_command_kb(row, page: int = 0, total: int = 1):
             action_count += 2
         elif can_change_guests:
             kb.button(text="Отменить бронь", callback_data=f"cancel_confirm_{booking_id}")
-            kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+            action_count += 1
+            if can_change_date:
+                kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+                action_count += 1
             kb.button(text="Изменить количество гостей", callback_data=f"change_guests_confirm_{booking_id}")
-            action_count += 3
+            action_count += 1
     elif format_name != "certificate":
         kb.button(text="🎟 Билет по брони", callback_data=f"cmd_booking_ticket:{page}")
         action_count += 1
@@ -274,15 +289,16 @@ def _booking_command_kb(row, page: int = 0, total: int = 1):
             action_count += 2
         else:
             kb.button(text="Отменить бронь", callback_data=f"cancel_confirm_{booking_id}")
-            kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+            action_count += 1
+            if can_change_date:
+                kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+                action_count += 1
             if can_change_guests:
                 kb.button(
                     text="Изменить количество гостей",
                     callback_data=f"change_guests_confirm_{booking_id}",
                 )
-                action_count += 3
-            else:
-                action_count += 2
+                action_count += 1
 
     nav_count = 0
     if total > 1:

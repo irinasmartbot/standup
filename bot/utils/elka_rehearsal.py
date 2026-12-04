@@ -27,6 +27,9 @@ ELKA_REHEARSAL_ADMIN_MISSING = (
     "Нужна строка во вкладке Проверка или Ёлка."
 )
 ELKA_REHEARSAL_BOOKING_FORMAT = "elka"
+ELKA_REHEARSAL_TIME_LINE = "Сбор гостей с 18:30, начало в 19:00"
+ELKA_REHEARSAL_TICKET_TIME_LINE = "начало в 19.00"
+ELKA_REHEARSAL_NO_CHANGE_DATE = "Для этой регистрации дату менять нельзя 😊"
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ELKA_REHEARSAL_TICKET = _PROJECT_ROOT / "фото" / "elka_rehearsal_ticket.jpg"
@@ -76,6 +79,38 @@ def rehearsal_booking_format(
     if is_elka_rehearsal_slot(event_date, event_time, event_location):
         return ELKA_REHEARSAL_BOOKING_FORMAT
     return default or "proverka"
+
+
+def rehearsal_time_line(
+    event_date: str | None = None,
+    event_time: str | None = None,
+    event_location: str | None = None,
+    *,
+    default: str | None = None,
+) -> str:
+    if is_elka_rehearsal_slot(event_date, event_time, event_location):
+        return ELKA_REHEARSAL_TIME_LINE
+    if default is not None:
+        return default
+    return event_time or ""
+
+
+def allow_change_date(
+    *,
+    event_date: str | None = None,
+    event_time: str | None = None,
+    event_location: str | None = None,
+    booking_id: int | None = None,
+) -> bool:
+    if is_elka_rehearsal_slot(event_date, event_time, event_location):
+        return False
+    if booking_id is not None and not (event_date and event_time):
+        from bot.db.crud import get_booking_by_id
+
+        row = get_booking_by_id(int(booking_id))
+        if row and len(row) > 8:
+            return not is_elka_rehearsal_slot(row[5], row[6], row[8])
+    return True
 
 
 def elka_rehearsal_ticket_path(

@@ -1396,12 +1396,21 @@ def test_elka_rehearsal_mailing_and_ticket():
 
     from bot.utils.elka_rehearsal import (
         ELKA_REHEARSAL_TICKET,
+        ELKA_REHEARSAL_TICKET_TIME_LINE,
+        ELKA_REHEARSAL_TIME_LINE,
+        allow_change_date,
         elka_rehearsal_ticket_path,
         is_elka_rehearsal_slot,
         rehearsal_booking_format,
+        rehearsal_time_line,
         without_elka_rehearsal,
     )
-    from bot.utils.ticket import generate_ticket, list_ticket_templates
+    from bot.utils.ticket import (
+        _datetime_centers,
+        generate_ticket,
+        list_ticket_templates,
+        ticket_datetime_lines,
+    )
 
     assert is_elka_rehearsal_slot("07.12.2026", "19:00", "Temple Bar")
     assert is_elka_rehearsal_slot("07.12.2026", "19:00", None)
@@ -1415,6 +1424,17 @@ def test_elka_rehearsal_mailing_and_ticket():
     assert not is_elka_rehearsal_slot("08.12.2026", "19:00", "Temple Bar")
     assert rehearsal_booking_format("07.12.2026", "19:00", "Temple Bar") == "elka"
     assert rehearsal_booking_format("08.12.2026", "19:00", "Temple Bar") == "proverka"
+    assert rehearsal_time_line("07.12.2026", "19:00", "Temple Bar") == ELKA_REHEARSAL_TIME_LINE
+    assert rehearsal_time_line("08.12.2026", "19:00", "Temple Bar") == "19:00"
+    assert not allow_change_date(
+        event_date="07.12.2026", event_time="19:00", event_location="Temple Bar"
+    )
+    assert allow_change_date(
+        event_date="08.12.2026", event_time="19:00", event_location="Temple Bar"
+    )
+    assert allow_change_date(
+        event_date="07.12.2026", event_time="20:00", event_location="Escobar"
+    )
     hidden = without_elka_rehearsal(
         [
             {"date": "07.12.2026", "time": "19:00", "location": "Temple Bar"},
@@ -1428,10 +1448,27 @@ def test_elka_rehearsal_mailing_and_ticket():
     poster = Path("фото") / "afisha" / "elka-dlya-vzroslyh.png"
     assert poster.is_file()
     assert not any("elka_rehearsal" in item.replace("\\", "/") for item in list_ticket_templates())
+    assert ELKA_REHEARSAL_TICKET_TIME_LINE == "начало в 19.00"
+    assert ticket_datetime_lines("07.12.2026", "19:00", "Temple Bar") == [
+        "07.12.2026",
+        "начало в 19.00",
+    ]
+    assert ticket_datetime_lines("08.12.2026", "19:00", "Temple Bar") == ["08.12.2026  19:00"]
+    assert _datetime_centers(1, 1) == [175]
+    assert _datetime_centers(2, 1) == [164, 195]
     buf = generate_ticket("Тест", "07.12.2026", "19:00", "Temple Bar", 2)
     assert buf.getbuffer().nbytes > 1000
     other = generate_ticket("Тест", "08.12.2026", "19:00", "Temple Bar", 2)
     assert buf.getvalue() != other.getvalue()
+    from PIL import Image as _TicketImage
+    import numpy as _np
+
+    title = _np.array(_TicketImage.open(buf).convert("RGB"))
+    th, tw = title.shape[:2]
+    band = title[int(th * 0.08) : int(th * 0.22), int(tw * 0.22) : int(tw * 0.48)]
+    r, g, b = band[:, :, 0].astype(int), band[:, :, 1].astype(int), band[:, :, 2].astype(int)
+    gold_share = ((r > 190) & (g > 150) & (b < 170)).mean()
+    assert gold_share > 0.04, gold_share
 
     mailing_src = Path("bot/handlers/mailing_callbacks.py").read_text(encoding="utf-8")
     vk_src = Path("bot/vk/app.py").read_text(encoding="utf-8")
@@ -1444,6 +1481,18 @@ def test_elka_rehearsal_mailing_and_ticket():
     admin_src = Path("bot/admin/app.py").read_text(encoding="utf-8")
     assert 'booking_format="elka"' in booking_src
     assert '"elka": "елка"' in admin_src
+    elka_src = Path("bot/utils/elka_rehearsal.py").read_text(encoding="utf-8")
+    assert "Сбор гостей с 18:30, начало в 19:00" in elka_src
+    assert "rehearsal_time_line" in booking_src
+    assert "allow_change_date" in booking_src
+    reminders_src = Path("bot/handlers/reminders.py").read_text(encoding="utf-8")
+    start_src = Path("bot/handlers/start.py").read_text(encoding="utf-8")
+    vk_booking_src = Path("bot/vk/booking.py").read_text(encoding="utf-8")
+    vk_mb_src = Path("bot/vk/my_bookings.py").read_text(encoding="utf-8")
+    assert "include_change_date" in reminders_src
+    assert "can_change_date" in start_src
+    assert "include_change_date" in vk_booking_src
+    assert "can_change_date" in vk_mb_src
     print("elka rehearsal mailing and ticket: OK")
 
 

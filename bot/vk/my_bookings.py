@@ -36,6 +36,8 @@ def _format_label(format_name: str) -> str:
         return "Проверка материала"
     if format_name == "residents":
         return RESIDENTS_LABEL
+    if format_name == "elka":
+        return "Ёлка для взрослых"
     return format_name or ""
 
 
@@ -54,14 +56,17 @@ def list_rows(vk_id: int) -> list:
 def booking_card_text(row, *, page: int = 0, total: int = 1) -> str:
     """Текст карточки — как в Telegram `/my_bookings`."""
     _, format_name, status, event_date, event_time, address, location, guests, *_ = row
+    from bot.utils.elka_rehearsal import rehearsal_time_line
+
     position = f" {page + 1}/{total}" if total > 1 else ""
     title = _format_label(format_name)
     title_line = f"<b>{title}</b>{position}" if position else f"<b>{title}</b>"
+    time_line = rehearsal_time_line(event_date, event_time, location)
     lines = [
         f"<b><i>{MY_BOOKINGS_INTRO}</i></b>",
         "",
         title_line,
-        f"📅 <b>{event_date}</b> в <b>{event_time}</b>",
+        f"📅 <b>{event_date}</b> в <b>{time_line}</b>",
         f"📍 <b>{location or ''}</b>",
         f"<b>Адрес:</b> {address or ''}",
         f"<b>Гостей:</b> {guests}",
@@ -81,10 +86,13 @@ def empty_bookings_text() -> str:
 
 def ticket_caption(row) -> str:
     _, format_name, _, event_date, event_time, address, location, *_ = row
+    from bot.utils.elka_rehearsal import rehearsal_time_line
+
+    time_line = rehearsal_time_line(event_date, event_time, location)
     return (
         "<b>Билет по брони</b>\n\n"
         f"{_format_label(format_name)}\n"
-        f"📅 {event_date} в {event_time}\n"
+        f"📅 {event_date} в {time_line}\n"
         f"📍 {location or ''}\n"
         f"Адрес: {address or ''}"
     )
@@ -99,14 +107,18 @@ def ticket_bytes(row) -> bytes:
 
 def bookings_keyboard(row, *, page: int = 0, total: int = 1) -> str:
     """Клавиатура карточки — как в Telegram (карусель + билет при confirmed)."""
-    booking_id, format_name, status, event_date, *_ = row
+    booking_id, format_name, status, event_date, event_time, _address, location, *_ = row
     from bot.utils.booking_texts import ticket_window_open
+    from bot.utils.elka_rehearsal import allow_change_date
     from bot.utils.show_formats import FREE_BOOKING_FORMATS
 
     kb = VKKeyboardBuilder(inline=True)
     action_count = 0
     is_raffle = format_name == "rozygrysh"
     can_change_guests = format_name in FREE_BOOKING_FORMATS
+    can_change_date = allow_change_date(
+        event_date=event_date, event_time=event_time, event_location=location
+    )
 
     if format_name == "certificate":
         if status == "booked":
@@ -122,22 +134,26 @@ def bookings_keyboard(row, *, page: int = 0, total: int = 1) -> str:
         kb.button("Отменить бронь", _payload("mb_cancel_confirm", booking_id=booking_id))
         action_count += 1
         if can_change_guests:
-            kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
+            if can_change_date:
+                kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
+                action_count += 1
             kb.button(
                 "Изменить количество гостей",
                 _payload("mb_change_guests_confirm", booking_id=booking_id),
             )
-            action_count += 2
+            action_count += 1
     else:
         kb.button("Отменить бронь", _payload("mb_cancel_confirm", booking_id=booking_id))
         action_count += 1
         if can_change_guests:
-            kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
+            if can_change_date:
+                kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
+                action_count += 1
             kb.button(
                 "Изменить количество гостей",
                 _payload("mb_change_guests_confirm", booking_id=booking_id),
             )
-            action_count += 2
+            action_count += 1
         else:
             # Розыгрыш: 1 гость, дату после брони не меняем (как в TG).
             pass
@@ -188,7 +204,13 @@ def after_cancel_keyboard(community_link: str) -> str:
     return kb.as_json()
 
 
-def change_guests_done_keyboard(booking_id: int, *, offer_ticket: bool = False) -> str:
+def change_guests_done_keyboard(
+    booking_id: int, *, offer_ticket: bool = False, include_change_date: bool | None = None
+) -> str:
+    from bot.utils.elka_rehearsal import allow_change_date
+
+    if include_change_date is None:
+        include_change_date = allow_change_date(booking_id=booking_id)
     kb = VKKeyboardBuilder(inline=True)
     if offer_ticket:
         kb.button(
@@ -197,7 +219,8 @@ def change_guests_done_keyboard(booking_id: int, *, offer_ticket: bool = False) 
             color="primary",
         )
     kb.button("Отменить бронь", _payload("mb_cancel_confirm", booking_id=booking_id))
-    kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
+    if include_change_date:
+        kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
     kb.button(
         "Изменить количество гостей",
         _payload("mb_change_guests_confirm", booking_id=booking_id),

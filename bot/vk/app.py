@@ -1657,13 +1657,15 @@ class VKBotApp:
         # Как в TG: нельзя повторно на тот же слот (дата+время).
         existing = get_booking(None, event_date, event_time, vk_id=vk_id)
         if existing:
+            from bot.utils.elka_rehearsal import rehearsal_time_line
+
             date_str = format_date(event_date)
             await self._send_text(
                 peer_id,
                 (
                     "⚠️ <b>ВНИМАНИЕ</b>, мы уже внесли Вас в списки гостей:\n\n"
                     f"<b>Дата:</b> {date_str}\n"
-                    f"<b>Время:</b> {existing[6]}\n"
+                    f"<b>Время:</b> {rehearsal_time_line(event_date, event_time, existing[8])}\n"
                     f"<b>Локация:</b> {existing[8]}\n"
                     f"<b>Количество гостей:</b> {existing[9]} чел.\n\n"
                     "Вы не можете забронировать повторный билет на данное мероприятие"
@@ -2248,6 +2250,11 @@ class VKBotApp:
             booking = await self._mb_actionable(peer_id, vk_id, booking_id)
             if not booking:
                 return True
+            from bot.utils.elka_rehearsal import ELKA_REHEARSAL_NO_CHANGE_DATE, allow_change_date
+
+            if not allow_change_date(booking_id=booking_id):
+                await self._send_text(peer_id, ELKA_REHEARSAL_NO_CHANGE_DATE)
+                return True
             confirm_mid = booking[16] if len(booking) > 16 else None
             ticket_mid = booking[15] if len(booking) > 15 else None
             await self._strip_inline_keyboard(peer_id, confirm_mid)
@@ -2265,6 +2272,11 @@ class VKBotApp:
             booking_id = int(payload.get("booking_id") or 0)
             booking = await self._mb_actionable(peer_id, vk_id, booking_id)
             if not booking:
+                return True
+            from bot.utils.elka_rehearsal import ELKA_REHEARSAL_NO_CHANGE_DATE, allow_change_date
+
+            if not allow_change_date(booking_id=booking_id):
+                await self._send_text(peer_id, ELKA_REHEARSAL_NO_CHANGE_DATE)
                 return True
             confirm_mid = booking[16] if len(booking) > 16 else None
             ticket_mid = booking[15] if len(booking) > 15 else None

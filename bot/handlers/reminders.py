@@ -33,7 +33,11 @@ async def _clear_prev_buttons(booking_id: int, telegram_id: int):
             pass
 
 
-def booking_manage_kb(booking_id, include_ticket=True):
+def booking_manage_kb(booking_id, include_ticket=True, *, include_change_date: bool | None = None):
+    from bot.utils.elka_rehearsal import allow_change_date
+
+    if include_change_date is None:
+        include_change_date = allow_change_date(booking_id=booking_id)
     kb = InlineKeyboardBuilder()
     if include_ticket:
         kb.button(
@@ -42,7 +46,8 @@ def booking_manage_kb(booking_id, include_ticket=True):
             style="success",
         )
     kb.button(text="Отменить бронь", callback_data=f"cancel_confirm_{booking_id}")
-    kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+    if include_change_date:
+        kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
     kb.button(text="Изменить количество гостей", callback_data=f"change_guests_confirm_{booking_id}")
     kb.adjust(1)
     return kb.as_markup()
@@ -77,8 +82,22 @@ async def send_booking_reminder(row, reminder_type, *, booking_format: str = "pr
             event_location=event_location,
         )
 
+    from bot.utils.elka_rehearsal import allow_change_date
+
     await _clear_prev_buttons(booking_id, telegram_id)
-    sent = await bot.send_message(telegram_id, text, reply_markup=booking_manage_kb(booking_id), parse_mode="HTML")
+    sent = await bot.send_message(
+        telegram_id,
+        text,
+        reply_markup=booking_manage_kb(
+            booking_id,
+            include_change_date=allow_change_date(
+                event_date=event_date,
+                event_time=event_time,
+                event_location=event_location,
+            ),
+        ),
+        parse_mode="HTML",
+    )
     save_confirm_message_id(booking_id, sent.message_id)
     await refresh_user_commands(bot, telegram_id)
 

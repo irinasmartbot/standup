@@ -83,6 +83,33 @@ def format_ticket_place(location: str = "", address: str = "", *, full: bool = T
     return address or location
 
 
+def ticket_datetime_items(
+    date_str, time_str, location=""
+) -> list[tuple[str, tuple[int, int, int]]]:
+    """Строки даты/времени на картинке билета и цвет каждой."""
+    from bot.utils.elka_rehearsal import (
+        ELKA_REHEARSAL_TICKET_TIME_LINE,
+        is_elka_rehearsal_slot,
+    )
+
+    if is_elka_rehearsal_slot(date_str, time_str, location):
+        items: list[tuple[str, tuple[int, int, int]]] = []
+        date_part = (date_str or "").strip()
+        time_part = (ELKA_REHEARSAL_TICKET_TIME_LINE or "").strip()
+        if date_part:
+            items.append((date_part, _WHITE))
+        if time_part:
+            items.append((time_part, _GOLD))
+        return items
+    text = f"{date_str or ''}  {time_str or ''}".strip()
+    return [(text, _WHITE)] if text else []
+
+
+def ticket_datetime_lines(date_str, time_str, location="") -> list[str]:
+    """Строки даты/времени на картинке билета."""
+    return [part for part, _color in ticket_datetime_items(date_str, time_str, location)]
+
+
 def _text_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont) -> int:
     bbox = draw.textbbox((0, 0), text, font=font)
     return max(0, bbox[2] - bbox[0])
@@ -141,6 +168,7 @@ def _wrap_text(draw, text: str, font, max_width: int, max_lines: int = 2) -> lis
 
 
 # Эталон: макет «Лилия Васильевна». «БИЛЕТ» уже на PNG, бот слово не пишет.
+# У шаблона ёлки слово «Билет» белое слева — для репетиции рисуем жёлтое «БИЛЕТ» сверху.
 _GOLD = (248, 200, 90)
 _WHITE = (255, 255, 255)
 _ADDR = (220, 217, 231)
@@ -149,6 +177,15 @@ _LAYOUT_H = 380
 _CX = 190
 _NAME_CY = 131
 _DATE_CY = 175
+# Репетиция ёлки: дата и «начало в 19.00» как на макете владельца, не кучкой вокруг _DATE_CY.
+_ELKA_DATE_CY = 164
+_ELKA_DATETIME_GAP = 31
+_ELKA_TITLE = "БИЛЕТ"
+_ELKA_TITLE_CX = 266
+_ELKA_TITLE_CY = 62
+_ELKA_TITLE_SIZE = 44
+_ELKA_TITLE_TRACKING = 2.2
+_ELKA_PRINTED_BILET_BOX = (16, 108, 108, 140)
 _ADDR_CY = (222, 246, 268)
 _GUESTS_CY = 310
 _MAX_NAME_W = 300
@@ -166,6 +203,14 @@ _REGULAR_FONTS = (
     "C:/Windows/Fonts/segoepr.ttf",
     "C:/Windows/Fonts/arial.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+)
+_TITLE_FONTS = (
+    os.path.join(_FONT_DIR, "impact.ttf"),
+    "C:/Windows/Fonts/impact.ttf",
+    "C:/Windows/Fonts/ariblk.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+    os.path.join(_FONT_DIR, "segoeprb.ttf"),
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 )
 _FEMALE_MARKERS = ("Lilac_Pearls", "Lavender_Velvet", "Turquoise_Diva")
 # Имена на «а»/«я», которые мужские (в т.ч. уменьшительные: Дима, Миша, Костя).
@@ -239,6 +284,47 @@ def _draw_centered(draw, text, font, fill, cx, cy, tracking=0):
         return
     width, height, bbox = _line_metrics(draw, text, font)
     draw.text((cx - width / 2 - bbox[0], cy - height / 2 - bbox[1]), text, font=font, fill=fill)
+
+
+def _cover_rect_from_left(img: Image.Image, box: tuple[int, int, int, int]) -> None:
+    x0, y0, x1, y1 = box
+    x0, y0 = max(0, x0), max(0, y0)
+    x1, y1 = min(img.size[0], x1), min(img.size[1], y1)
+    if x1 <= x0 or y1 <= y0:
+        return
+    src_x0 = max(0, x0 - 12)
+    src_x1 = max(src_x0 + 1, x0)
+    strip = img.crop((src_x0, y0, src_x1, y1)).resize(
+        (x1 - x0, y1 - y0), Image.Resampling.BILINEAR
+    )
+    img.paste(strip, (x0, y0))
+
+
+def _draw_elka_ticket_title(img: Image.Image, sx: float, sy: float) -> None:
+    x0, y0, x1, y1 = _ELKA_PRINTED_BILET_BOX
+    _cover_rect_from_left(
+        img,
+        (int(x0 * sx), int(y0 * sy), int(x1 * sx), int(y1 * sy)),
+    )
+    draw = ImageDraw.Draw(img)
+    font = _load_font(_TITLE_FONTS, max(18, int(_ELKA_TITLE_SIZE * sy)))
+    _draw_centered(
+        draw,
+        _ELKA_TITLE,
+        font,
+        _GOLD,
+        _ELKA_TITLE_CX * sx,
+        _ELKA_TITLE_CY * sy,
+        tracking=_ELKA_TITLE_TRACKING * sx,
+    )
+
+
+def _datetime_centers(count, sy):
+    if count <= 1:
+        return [_DATE_CY * sy]
+    start = _ELKA_DATE_CY * sy
+    gap = _ELKA_DATETIME_GAP * sy
+    return [start + i * gap for i in range(count)]
 
 
 def _address_centers(count, sy):
@@ -341,6 +427,11 @@ def generate_ticket(name, date_str, time_str, location, guests, template_path=No
     W, H = img.size
     sx = W / _LAYOUT_W
     sy = H / _LAYOUT_H
+    from bot.utils.elka_rehearsal import is_elka_rehearsal_slot
+
+    elka_ticket = is_elka_rehearsal_slot(date_str, time_str, location)
+    if elka_ticket:
+        _draw_elka_ticket_title(img, sx, sy)
     cx = _CX * sx
     max_name_w = int(_MAX_NAME_W * sx)
     max_w = int(_MAX_W * sx)
@@ -353,12 +444,21 @@ def generate_ticket(name, date_str, time_str, location, guests, template_path=No
         return _load_font(_REGULAR_FONTS, size)
 
     name_text = (name or "").strip()
-    date_line = f"{date_str}  {time_str}".strip()
+    date_items = ticket_datetime_items(date_str, time_str, location)
     guests_line = guests_word(guests)
     loc = (location or "").strip()
 
     font_name = _fit_font(draw, name_text or "Имя", load_bold, max_name_w, max(16, int(32 * sy)), 14)
-    font_date = _fit_font(draw, date_line, load_bold, max_w, max(14, int(26 * sy)), 12)
+    date_max = max(14, int(26 * sy))
+    date_drawn: list[tuple[str, object, tuple[int, int, int]]] = []
+    for line, color in date_items:
+        font_date = _fit_font(draw, line, load_bold, max_w, date_max, 11)
+        if _text_width(draw, line, font_date) > max_w:
+            for wrapped in _wrap_text(draw, line, font_date, max_w, max_lines=2):
+                if wrapped:
+                    date_drawn.append((wrapped, font_date, color))
+        else:
+            date_drawn.append((line, font_date, color))
     font_guests = _fit_font(draw, guests_line, load_bold, max_w, max(16, int(30 * sy)), 14)
 
     loc_max_lines = 3
@@ -381,7 +481,19 @@ def generate_ticket(name, date_str, time_str, location, guests, template_path=No
         x1 = cx - max_name_w / 2
         draw.line((x1, y, x1 + max_name_w * 0.88, y), fill=(230, 230, 230), width=2)
 
-    _draw_centered(draw, date_line, font_date, _WHITE, cx, _DATE_CY * sy, tracking=0.6)
+    for (line, font_date, color), line_cy in zip(
+        date_drawn, _datetime_centers(len(date_drawn), sy)
+    ):
+        tracking = 0.6 if len(date_drawn) == 1 else 0
+        _draw_centered(
+            draw,
+            line,
+            font_date,
+            color,
+            cx,
+            line_cy,
+            tracking=tracking,
+        )
     for line, line_cy in zip(loc_lines, _address_centers(len(loc_lines), sy)):
         _draw_centered(draw, line, font_addr, _ADDR, cx, line_cy)
     _draw_centered(draw, guests_line, font_guests, _GOLD, cx, _GUESTS_CY * sy)

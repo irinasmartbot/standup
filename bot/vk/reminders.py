@@ -25,7 +25,17 @@ def _payload(value: str, **extra) -> dict:
     return {"cmd": value, **extra}
 
 
-def _reminder_keyboard(booking_id: int, *, raffle: bool = False, certificate: bool = False) -> str:
+def _reminder_keyboard(
+    booking_id: int,
+    *,
+    raffle: bool = False,
+    certificate: bool = False,
+    include_change_date: bool | None = None,
+) -> str:
+    from bot.utils.elka_rehearsal import allow_change_date
+
+    if include_change_date is None:
+        include_change_date = allow_change_date(booking_id=booking_id)
     kb = VKKeyboardBuilder(inline=True)
     if certificate:
         kb.button(
@@ -45,7 +55,8 @@ def _reminder_keyboard(booking_id: int, *, raffle: bool = False, certificate: bo
     )
     kb.button("Отменить бронь", _payload("mb_cancel_confirm", booking_id=booking_id))
     if not raffle:
-        kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
+        if include_change_date:
+            kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
         kb.button(
             "Изменить количество гостей",
             _payload("mb_change_guests_confirm", booking_id=booking_id),
@@ -148,6 +159,8 @@ async def send_vk_booking_reminder(
             event_location=event_location,
         )
 
+    from bot.utils.elka_rehearsal import allow_change_date
+
     msg_id = await client.send_message(
         int(vk_id),
         text,
@@ -155,6 +168,11 @@ async def send_vk_booking_reminder(
             booking_id,
             raffle=raffle,
             certificate=booking_format == "certificate",
+            include_change_date=allow_change_date(
+                event_date=event_date,
+                event_time=event_time,
+                event_location=event_location,
+            ),
         ),
     )
     save_confirm_message_id(booking_id, msg_id)

@@ -176,6 +176,16 @@ def ticket_image_bytes(booking_id: int) -> bytes | None:
         return None
 
 
+def _row_time_line(row: dict) -> str:
+    from bot.utils.elka_rehearsal import rehearsal_time_line
+
+    return rehearsal_time_line(
+        row.get("event_date"),
+        row.get("event_time"),
+        row.get("location"),
+    )
+
+
 def _caption(row: dict, *, updated: bool) -> str:
     place = f"{row.get('location') or ''}, {row.get('address') or ''}".strip(", ")
     head = (
@@ -188,7 +198,7 @@ def _caption(row: dict, *, updated: bool) -> str:
         f"<b>Данные по билету:</b>\n\n"
         f"<b>Ваше имя:</b> {escape(row.get('name') or '')}\n"
         f"<b>Дата:</b> {escape(row.get('event_date') or '')}\n"
-        f"<b>Время:</b> {escape(row.get('event_time') or '')}\n"
+        f"<b>Время:</b> {escape(_row_time_line(row))}\n"
         f"<b>Место:</b> {escape(place)}\n"
         f"<b>Количество гостей:</b> {guests_word(int(row.get('guests') or 1))}"
     )
@@ -265,7 +275,7 @@ async def _resend_ticket_vk(row: dict, *, updated: bool, extra_note: str = "") -
         f"<b>Данные по билету:</b>\n\n"
         f"<b>Ваше имя:</b> {row.get('name') or ''}\n"
         f"<b>Дата:</b> {row.get('event_date') or ''}\n"
-        f"<b>Время:</b> {row.get('event_time') or ''}\n"
+        f"<b>Время:</b> {_row_time_line(row)}\n"
         f"<b>Место:</b> {place}\n"
         f"<b>Количество гостей:</b> {guests_word(int(row.get('guests') or 1))}"
     )
@@ -381,7 +391,7 @@ def _usual_caption_html(row: dict, *, already_confirmed: bool, channel: str) -> 
         "<b>Данные по билету:</b>\n\n"
         f"<b>Ваше имя:</b> {escape(row.get('name') or '')}\n"
         f"<b>Дата:</b> {escape(row.get('event_date') or '')}\n"
-        f"<b>Время:</b> {escape(row.get('event_time') or '')}\n"
+        f"<b>Время:</b> {escape(_row_time_line(row))}\n"
         f"<b>Место:</b> {escape(place)}\n"
         f"<b>Количество гостей:</b> {guests_word(guests)}\n\n"
         "Ждем вас на мероприятии ❤️\n\n"
@@ -414,9 +424,12 @@ def _usual_caption_html(row: dict, *, already_confirmed: bool, channel: str) -> 
     return body
 
 
-def _tg_manage_markup(booking_id: int, *, raffle: bool = False):
+def _tg_manage_markup(booking_id: int, *, raffle: bool = False, include_change_date: bool | None = None):
     from aiogram.utils.keyboard import InlineKeyboardBuilder
+    from bot.utils.elka_rehearsal import allow_change_date
 
+    if include_change_date is None:
+        include_change_date = allow_change_date(booking_id=booking_id)
     kb = InlineKeyboardBuilder()
     if raffle:
         kb.button(text="Отменить бронь", callback_data=f"rz_cancel_{booking_id}")
@@ -426,7 +439,8 @@ def _tg_manage_markup(booking_id: int, *, raffle: bool = False):
         )
     else:
         kb.button(text="Отменить бронь", callback_data=f"cancel_confirm_{booking_id}")
-        kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+        if include_change_date:
+            kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
         kb.button(
             text="Изменить количество гостей",
             callback_data=f"change_guests_confirm_{booking_id}",
@@ -500,7 +514,7 @@ async def _issue_ticket_vk(row: dict, *, already_confirmed: bool) -> dict:
         "<b>Данные по билету:</b>\n\n"
         f"<b>Ваше имя:</b> {row.get('name') or ''}\n"
         f"<b>Дата:</b> {row.get('event_date') or ''}\n"
-        f"<b>Время:</b> {row.get('event_time') or ''}\n"
+        f"<b>Время:</b> {_row_time_line(row)}\n"
         f"<b>Место:</b> {place}\n"
         f"<b>Количество гостей:</b> {guests_word(guests)}\n\n"
         "Ждем вас на мероприятии ❤️\n\n"
@@ -529,12 +543,18 @@ async def _issue_ticket_vk(row: dict, *, already_confirmed: bool) -> dict:
     if _is_raffle_booking(row):
         keyboard = raffle_ticket_manage_keyboard(booking_id, manager_link=settings.manager_link)
     else:
+        from bot.utils.elka_rehearsal import allow_change_date
         from bot.utils.show_formats import FREE_BOOKING_FORMATS
 
         keyboard = manage_ticket_keyboard(
             booking_id,
             settings.manager_link,
             can_change_guests=(row.get("booking_format") or "") in FREE_BOOKING_FORMATS,
+            include_change_date=allow_change_date(
+                event_date=row.get("event_date"),
+                event_time=row.get("event_time"),
+                event_location=row.get("location"),
+            ),
         )
 
     client = VKClient(settings)

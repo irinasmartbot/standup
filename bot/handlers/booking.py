@@ -149,11 +149,16 @@ async def _delete_previous_menu_message(call: CallbackQuery):
         pass
 
 
-def _manage_kb(booking_id):
+def _manage_kb(booking_id, *, include_change_date: bool | None = None):
     """Клавиатура управления бронью без кнопки 'Получить билет'."""
+    from bot.utils.elka_rehearsal import allow_change_date
+
+    if include_change_date is None:
+        include_change_date = allow_change_date(booking_id=booking_id)
     kb = InlineKeyboardBuilder()
     kb.button(text="Отменить бронь", callback_data=f"cancel_confirm_{booking_id}")
-    kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+    if include_change_date:
+        kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
     kb.button(text="Изменить количество гостей", callback_data=f"change_guests_confirm_{booking_id}")
     kb.button(text="💬 Задать вопрос менеджеру", url=MANAGER_LINK)
     kb.adjust(1)
@@ -335,10 +340,12 @@ async def start_elka_rehearsal_booking_from_call(
         kb = InlineKeyboardBuilder()
         kb.button(text="Отменить бронь", callback_data=f"cancel_confirm_{existing[0]}")
         kb.adjust(1)
+        from bot.utils.elka_rehearsal import rehearsal_time_line
+
         await reply_target(call).answer(
             f"⚠️ ВНИМАНИЕ, мы уже внесли Вас в списки гостей:\n\n"
             f"Дата: {date_str}\n"
-            f"Время: {existing[6]}\n"
+            f"Время: {rehearsal_time_line(event_date, event_time, event.get('location'))}\n"
             f"Локация: {existing[8]}\n"
             f"Количество гостей: {existing[9]} чел.\n\n"
             f"Вы не можете забронировать повторный билет на данное мероприятие",
@@ -919,7 +926,12 @@ async def _create_booking_after_guests(
             style="success",
         )
     kb.button(text="Отменить бронь", callback_data=f"cancel_confirm_{booking_id}")
-    kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+    from bot.utils.elka_rehearsal import allow_change_date, rehearsal_time_line
+
+    if allow_change_date(
+        event_date=event_date, event_time=event_time, event_location=event_location
+    ):
+        kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
     kb.button(text="Изменить количество гостей", callback_data=f"change_guests_confirm_{booking_id}")
     kb.button(text="💬 Задать вопрос менеджеру", url=MANAGER_LINK)
     kb.button(text="📢 Заглянуть на наш канал анонсов", url=CHANNEL_LINK)
@@ -928,13 +940,14 @@ async def _create_booking_after_guests(
     location_line = f"📍 Локация {event_location}, {event_address}".strip(", ")
     weekday = (event or {}).get("weekday") or ""
     weekday_part = f" ({weekday})" if weekday else ""
+    time_line = rehearsal_time_line(event_date, event_time, event_location)
     if days_until <= 1:
         text = (
             f"Отлично!\n\n"
             f"❗ <b>Важная информация</b> — для того чтобы мы окончательно закрепили за Вами место "
             f"на дату и время:\n"
             f"<b>Дата:</b> {date_str}{weekday_part}\n"
-            f"<b>Время:</b> {event_time}\n\n"
+            f"<b>Время:</b> {time_line}\n\n"
             f"<b>ОБЯЗАТЕЛЬНО подтвердите бронь, нажав на кнопку «Получить билет»</b>\n\n"
             f"❗ Внимание, если Вы не успеете подтвердить бронь, она будет аннулирована.\n\n"
             f"{reminder_details_cut(event_time=event_time, location_line=location_line, guests=guests)}"
@@ -943,7 +956,7 @@ async def _create_booking_after_guests(
         text = (
             f"Отлично! Мы внесли Вас в списки гостей:\n\n"
             f"<b>Дата:</b> {date_str} ({event['weekday'] if event else ''})\n"
-            f"<b>Время:</b> {event_time}\n"
+            f"<b>Время:</b> {time_line}\n"
             f"<b>Локация:</b> {event_address}\n"
             f"<b>Количество гостей:</b> {guests} чел.\n\n"
             f"<b>❗ Внимание, за сутки до мероприятия Вам придёт сообщение-напоминание с подробностями и кнопкой «Получить билет». Обязательно нажмите кнопку, чтобы подтвердить бронь. Если Вы не успеете подтвердить бронь, она будет аннулирована.</b>\n\n"
@@ -1042,13 +1055,25 @@ async def get_ticket(call: CallbackQuery):
                 if confirmed_guests + guests > event["max_seats"]:
                     available = max(0, event["max_seats"] - confirmed_guests)
                     kb = InlineKeyboardBuilder()
-                    kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+                    from bot.utils.elka_rehearsal import allow_change_date
+
+                    can_change = allow_change_date(
+                        event_date=event_date,
+                        event_time=event_time,
+                        event_location=event_location,
+                    )
+                    if can_change:
+                        kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
                     kb.button(text="💬 Задать вопрос менеджеру", url=MANAGER_LINK)
                     kb.adjust(1)
+                    extra = (
+                        " Вы можете выбрать другую дату или написать менеджеру."
+                        if can_change
+                        else " Напишите менеджеру."
+                    )
                     await call.message.answer(
                         "К сожалению, на это мероприятие уже не осталось мест для подтверждения билета.\n\n"
-                        f"Сейчас свободно: {available}."
-                        " Вы можете выбрать другую дату или написать менеджеру.",
+                        f"Сейчас свободно: {available}.{extra}",
                         reply_markup=kb.as_markup(),
                     )
                     await call.answer()
@@ -1059,13 +1084,14 @@ async def get_ticket(call: CallbackQuery):
         head = "Ваш билет ещё раз 👇\n\n" if already_confirmed else "Отлично!\n\n"
 
         from bot.utils.booking_texts import escobar_proverka_ticket_ps
+        from bot.utils.elka_rehearsal import rehearsal_time_line
 
         caption = (
             f"{head}"
             "<b>Данные по билету:</b>\n\n"
             f"<b>Ваше имя:</b> {escape(name or '')}\n"
             f"<b>Дата:</b> {escape(event_date or '')}\n"
-            f"<b>Время:</b> {escape(event_time or '')}\n"
+            f"<b>Время:</b> {escape(rehearsal_time_line(event_date, event_time, event_location))}\n"
             f"<b>Место:</b> {escape(place)}\n"
             f"<b>Количество гостей:</b> {guests_word(guests)}\n\n"
             "Ждем вас на мероприятии ❤️\n\n"
@@ -1309,6 +1335,11 @@ async def cancel_do(call: CallbackQuery):
 @router.callback_query(F.data.startswith("change_date_do_"))
 async def change_date_do(call: CallbackQuery):
     booking_id = int(call.data.replace("change_date_do_", ""))
+    from bot.utils.elka_rehearsal import ELKA_REHEARSAL_NO_CHANGE_DATE, allow_change_date
+
+    if not allow_change_date(booking_id=booking_id):
+        await call.answer(ELKA_REHEARSAL_NO_CHANGE_DATE, show_alert=True)
+        return
     fmt = (get_booking_format(booking_id) or "").strip().lower()
     if fmt == "certificate":
         await call.answer("Дату сертификата меняем кнопкой «Перенести дату»", show_alert=True)
@@ -1351,6 +1382,11 @@ async def change_date_confirm(call: CallbackQuery):
     this_booking = await _check_booking_actionable(int(booking_id), call)
     if not this_booking:
         return
+    from bot.utils.elka_rehearsal import ELKA_REHEARSAL_NO_CHANGE_DATE, allow_change_date
+
+    if not allow_change_date(booking_id=int(booking_id)):
+        await call.answer(ELKA_REHEARSAL_NO_CHANGE_DATE, show_alert=True)
+        return
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
@@ -1377,6 +1413,11 @@ async def change_date_select(call: CallbackQuery):
         await call.message.answer("Бронь не найдена.")
         await call.answer()
         return
+    from bot.utils.elka_rehearsal import ELKA_REHEARSAL_NO_CHANGE_DATE, allow_change_date
+
+    if not allow_change_date(booking_id=booking_id):
+        await call.answer(ELKA_REHEARSAL_NO_CHANGE_DATE, show_alert=True)
+        return
     await _delete_previous_menu_message(call)
     date_label = f"{format_date(booking[5])} {booking[6]}"
     kb = InlineKeyboardBuilder()
@@ -1393,7 +1434,13 @@ async def change_date_select(call: CallbackQuery):
 
 @router.callback_query(F.data == "change_date_select_back")
 async def change_date_select_back(call: CallbackQuery):
-    bookings = get_active_bookings_by_user(call.from_user.id)
+    from bot.utils.elka_rehearsal import allow_change_date
+
+    bookings = [
+        b
+        for b in (get_active_bookings_by_user(call.from_user.id) or [])
+        if allow_change_date(booking_id=b[0])
+    ]
     if not bookings:
         await call.message.answer("Активных броней не найдено.")
         await call.answer()
@@ -1579,7 +1626,10 @@ async def _apply_new_guests(message: Message, state: FSMContext, guests: int) ->
             style="success",
         )
     kb.button(text="Отменить бронь", callback_data=f"cancel_confirm_{booking_id}")
-    kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
+    from bot.utils.elka_rehearsal import allow_change_date
+
+    if allow_change_date(booking_id=booking_id):
+        kb.button(text="Изменить дату", callback_data=f"change_date_{booking_id}")
     kb.button(text="Изменить количество гостей", callback_data=f"change_guests_confirm_{booking_id}")
     kb.adjust(1)
     await message.answer(
@@ -1783,9 +1833,15 @@ async def _dispatch_ui_text_command(
         return True
 
     if key in change_date_keys:
-        bookings = get_active_bookings_by_user(message.from_user.id)
-        if not bookings:
+        from bot.utils.elka_rehearsal import ELKA_REHEARSAL_NO_CHANGE_DATE, allow_change_date
+
+        all_bookings = get_active_bookings_by_user(message.from_user.id) or []
+        if not all_bookings:
             await message.answer("Активных броней не найдено.")
+            return True
+        bookings = [b for b in all_bookings if allow_change_date(booking_id=b[0])]
+        if not bookings:
+            await message.answer(ELKA_REHEARSAL_NO_CHANGE_DATE)
             return True
         if len(bookings) == 1:
             booking_id = bookings[0][0]

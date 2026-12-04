@@ -148,10 +148,15 @@ def booking_details_block(
     address: str = "",
     guests: int | None = None,
     weekday_part: str = "",
+    event_date: str = "",
+    event_location: str = "",
 ) -> str:
+    from bot.utils.elka_rehearsal import rehearsal_time_line
+
+    time_line = rehearsal_time_line(event_date, event_time, event_location, default=event_time)
     lines = [
         f"<b>Дата:</b> {date_str}{weekday_part}",
-        f"<b>Время:</b> {event_time}",
+        f"<b>Время:</b> {time_line}",
     ]
     if address:
         lines.append(f"<b>Локация:</b> {address}")
@@ -234,6 +239,7 @@ def after_booking_keyboard(
     offer_ticket: bool,
     manager_link: str = "",
     community_link: str = "",
+    include_change_date: bool = True,
 ) -> str:
     """Как в TG после брони Проверки: билет / отмена / дата / гости / менеджер / сообщество."""
     kb = VKKeyboardBuilder(inline=True)
@@ -244,7 +250,8 @@ def after_booking_keyboard(
             color="positive",
         )
     kb.button("Отменить бронь", _payload("mb_cancel_confirm", booking_id=booking_id))
-    kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
+    if include_change_date:
+        kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
     kb.button(
         "Изменить количество гостей",
         _payload("mb_change_guests_confirm", booking_id=booking_id),
@@ -327,10 +334,12 @@ def manage_ticket_keyboard(
     settings_manager_link: str,
     *,
     can_change_guests: bool = False,
+    include_change_date: bool = True,
 ) -> str:
     kb = VKKeyboardBuilder(inline=True)
     kb.button("Отменить бронь", _payload("mb_cancel_confirm", booking_id=booking_id))
-    kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
+    if include_change_date:
+        kb.button("Изменить дату", _payload("mb_change_date_confirm", booking_id=booking_id))
     if can_change_guests:
         kb.button(
             "Изменить количество гостей",
@@ -471,12 +480,15 @@ async def complete_booking(
     offer_ticket = days_until <= 1
 
     is_raffle = (session.get("booking_format") or "") == "rozygrysh"
+    event_location = (event or {}).get("location") or session.get("event_location") or ""
     details = booking_details_block(
         date_str=date_str,
         event_time=event_time or "",
         address=address if not offer_ticket else "",
         guests=None if offer_ticket else guests,
         weekday_part=weekday_part,
+        event_date=event_date or "",
+        event_location=event_location,
     )
     if is_raffle:
         if offer_ticket:
@@ -525,11 +537,18 @@ async def complete_booking(
                 f"Если Вы не успеете подтвердить бронь, она будет аннулирована.</b>\n\n"
                 f"Если поменяются планы, обязательно предупредите 😊"
             )
+        from bot.utils.elka_rehearsal import allow_change_date
+
         keyboard = after_booking_keyboard(
             booking_id,
             offer_ticket=offer_ticket,
             manager_link=manager_link,
             community_link=community_link,
+            include_change_date=allow_change_date(
+                event_date=event_date,
+                event_time=event_time,
+                event_location=event_location,
+            ),
         )
 
     try:
@@ -708,13 +727,14 @@ async def issue_ticket(
         keyboard = raffle_ticket_manage_keyboard(booking_id, manager_link=manager_link)
     else:
         from bot.utils.booking_texts import escobar_proverka_ticket_ps
+        from bot.utils.elka_rehearsal import allow_change_date, rehearsal_time_line
 
         caption = (
             f"{head}"
             "<b>Данные по билету:</b>\n\n"
             f"<b>Ваше имя:</b> {name or ''}\n"
             f"<b>Дата:</b> {event_date or ''}\n"
-            f"<b>Время:</b> {event_time or ''}\n"
+            f"<b>Время:</b> {rehearsal_time_line(event_date, event_time, event_location)}\n"
             f"<b>Место:</b> {place}\n"
             f"<b>Количество гостей:</b> {guests_word(guests)}\n\n"
             "Ждем вас на мероприятии ❤️\n\n"
@@ -727,6 +747,11 @@ async def issue_ticket(
             booking_id,
             manager_link,
             can_change_guests=can_change_guests,
+            include_change_date=allow_change_date(
+                event_date=event_date,
+                event_time=event_time,
+                event_location=event_location,
+            ),
         )
 
     # Сначала картинка в чат, потом confirmed — иначе при сбое upload/send
