@@ -23,7 +23,11 @@ from bot.db.crud import (
     get_manager_stata_dates,
 )
 from bot.utils.phone import format_stata_phone
-from bot.utils.show_formats import MANAGER_STATA_FORMATS, RESIDENTS
+from bot.utils.show_formats import (
+    MANAGER_STATA_BOOKING_FORMATS,
+    MANAGER_STATA_FORMATS,
+    RESIDENTS,
+)
 from bot.utils.ticket import now_msk
 
 router = Router()
@@ -342,7 +346,7 @@ async def _send_report(message: Message, state: FSMContext, event_date: str, mod
     if mode in {"proverka", "all"}:
         extra = {
             "event_formats": MANAGER_STATA_FORMATS,
-            "booking_formats": MANAGER_STATA_FORMATS,
+            "booking_formats": MANAGER_STATA_BOOKING_FORMATS,
         }
     if mode == "all":
         rows = get_manager_stata_bookings_for_date(

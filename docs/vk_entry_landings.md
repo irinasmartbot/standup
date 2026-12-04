@@ -34,6 +34,12 @@ https://go.moscowstandupshow.ru/vk/posters/<имя_файла>.jpg
 https://go.moscowstandupshow.ru/vk/posters/residents_egor_konstantinov.jpg
 ```
 
+Репетиция «Ёлки для взрослых» 7 декабря — тот же постер, что у платной ёлки:
+
+```text
+https://go.moscowstandupshow.ru/vk/posters/elka-dlya-vzroslyh.png
+```
+
 Mini App (канонические ссылки — внутри VK):
 
 ```text

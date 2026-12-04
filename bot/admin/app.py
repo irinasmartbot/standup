@@ -19,12 +19,13 @@ logger = logging.getLogger(__name__)
 MSK = timezone(timedelta(hours=3))
 STATUSES = ("booked", "confirmed", "cancelled", "annulled")
 ACTIVE_STATUSES = {"booked", "confirmed"}
-FORMAT_OPTIONS = ("proverka", "rozygrysh", "residents", "certificate")
+FORMAT_OPTIONS = ("proverka", "rozygrysh", "residents", "certificate", "elka")
 FORMAT_LABELS = {
     "proverka": "проверка",
     "rozygrysh": "розыгрыш",
     "residents": "резиденты",
     "certificate": "сертификат",
+    "elka": "елка",
 }
 STATUS_LABELS = {
     "booked": "Забронировано",
@@ -6382,9 +6383,11 @@ async def mailing_test_page(request: web.Request) -> web.Response:
     from bot.admin.mailing_worker import send_one
     from bot.db.admin_audit import log_admin_action
     from bot.db.mailing import (
+        apply_elka_rehearsal_mailing_button,
         campaign_photo_paths,
         create_followup_stub,
         form_opens_residents_dates,
+        form_starts_elka_rehearsal,
         form_starts_raffle,
         form_starts_residents_booking,
         get_campaign,
@@ -6469,6 +6472,16 @@ async def mailing_test_page(request: web.Request) -> web.Response:
             followup_html=followup_html,
             followup_until=followup_until,
         )
+        followup_until = until_resolved or followup_until
+    elif form_starts_elka_rehearsal(form.get("starts_elka_rehearsal")):
+        try:
+            button_text, button_url, followup_html, until_resolved = (
+                apply_elka_rehearsal_mailing_button(
+                    button_text, button_url, followup_html, followup_until
+                )
+            )
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
         followup_until = until_resolved or followup_until
     elif form_starts_residents_booking(form.get("starts_residents_booking")):
         residents_event_id = (form.get("residents_event_id") or "").strip()
@@ -6634,8 +6647,10 @@ async def mailing_create_page(request: web.Request) -> web.Response:
 
     from bot.db.admin_audit import log_admin_action
     from bot.db.mailing import (
+        apply_elka_rehearsal_mailing_button,
         create_campaign,
         form_opens_residents_dates,
+        form_starts_elka_rehearsal,
         form_starts_raffle,
         form_starts_residents_booking,
         parse_admin_datetime,
@@ -6668,6 +6683,13 @@ async def mailing_create_page(request: web.Request) -> web.Response:
                 button_url=button_url,
                 followup_html=followup_html,
                 followup_until=followup_until,
+            )
+            followup_until = until_resolved or followup_until
+        elif form_starts_elka_rehearsal(form.get("starts_elka_rehearsal")):
+            button_text, button_url, followup_html, until_resolved = (
+                apply_elka_rehearsal_mailing_button(
+                    button_text, button_url, followup_html, followup_until
+                )
             )
             followup_until = until_resolved or followup_until
         elif form_starts_residents_booking(form.get("starts_residents_booking")):
@@ -6808,8 +6830,10 @@ async def mailing_content_page(request: web.Request) -> web.Response:
     from bot.admin.mailing_worker import drop_campaign_media_cache
     from bot.db.admin_audit import log_admin_action
     from bot.db.mailing import (
+        apply_elka_rehearsal_mailing_button,
         campaign_photo_paths,
         form_opens_residents_dates,
+        form_starts_elka_rehearsal,
         form_starts_raffle,
         form_starts_residents_booking,
         get_campaign,
@@ -6879,6 +6903,13 @@ async def mailing_content_page(request: web.Request) -> web.Response:
                 button_url=button_url,
                 followup_html=followup_html,
                 followup_until=followup_until,
+            )
+            followup_until = until_resolved or followup_until
+        elif form_starts_elka_rehearsal(form.get("starts_elka_rehearsal")):
+            button_text, button_url, followup_html, until_resolved = (
+                apply_elka_rehearsal_mailing_button(
+                    button_text, button_url, followup_html, followup_until
+                )
             )
             followup_until = until_resolved or followup_until
         elif form_starts_residents_booking(form.get("starts_residents_booking")):

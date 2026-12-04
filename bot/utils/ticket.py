@@ -328,6 +328,10 @@ def _pick_ticket_template(name: str, template_path: str | None = None) -> str:
 
 
 def generate_ticket(name, date_str, time_str, location, guests, template_path=None):
+    if template_path is None:
+        from bot.utils.elka_rehearsal import elka_rehearsal_ticket_path
+
+        template_path = elka_rehearsal_ticket_path(date_str, time_str, location)
     chosen = _pick_ticket_template(name or "", template_path)
     try:
         img = Image.open(chosen).convert("RGB").copy()

@@ -439,6 +439,7 @@ MAIL_FLOW_RESIDENTS_PREFIX = "__flow:residents:"
 MAIL_FLOW_RESIDENTS_SUFFIX = "__"
 MAIL_FLOW_RESIDENTS_DATES = "__flow:residents_dates__"
 MAIL_FLOW_RAFFLE = "__flow:raffle__"
+MAIL_FLOW_ELKA_REHEARSAL = "__flow:elka_rehearsal__"
 
 
 def mailing_residents_flow_marker(event_id: str | int) -> str:
@@ -471,12 +472,18 @@ def followup_is_raffle_flow(text: str | None) -> bool:
     return (text or "").strip() == MAIL_FLOW_RAFFLE
 
 
+def followup_is_elka_rehearsal_flow(text: str | None) -> bool:
+    return (text or "").strip() == MAIL_FLOW_ELKA_REHEARSAL
+
+
 def followup_preview_label(text: str | None) -> str:
     raw = (text or "").strip()
     if followup_is_booking_flow(raw):
         return "Сценарий брони (шоу уже прошло)"
     if followup_is_raffle_flow(raw):
         return "Розыгрыш за отзыв"
+    if followup_is_elka_rehearsal_flow(raw):
+        return "Регистрация на репетицию ёлки 7 декабря"
     if followup_is_residents_dates_flow(raw):
         return "Выбор даты сольника"
     event_id = parse_mailing_residents_event_id(raw)
@@ -510,6 +517,10 @@ def form_starts_raffle(value: str | None) -> bool:
     return (value or "").strip().casefold() in {"1", "on", "true", "yes"}
 
 
+def form_starts_elka_rehearsal(value: str | None) -> bool:
+    return (value or "").strip().casefold() in {"1", "on", "true", "yes"}
+
+
 def resolve_mailing_button_fields(
     *,
     starts_booking: bool,
@@ -519,6 +530,7 @@ def resolve_mailing_button_fields(
     residents_event_id: str | None = None,
     residents_dates: bool = False,
     starts_raffle: bool = False,
+    starts_elka_rehearsal: bool = False,
 ) -> tuple[str, str, str | None]:
     """URL / follow-up / дата кнопки. Для брони URL очищаем, follow-up — служебный маркер."""
     until = (followup_until or "").strip() or None
@@ -531,11 +543,41 @@ def resolve_mailing_button_fields(
         return "", mailing_residents_flow_marker(event_id), until
     if starts_raffle:
         return "", MAIL_FLOW_RAFFLE, None
+    if starts_elka_rehearsal:
+        from bot.utils.elka_rehearsal import ELKA_REHEARSAL_DATE_ISO
+
+        return "", MAIL_FLOW_ELKA_REHEARSAL, until or ELKA_REHEARSAL_DATE_ISO
     if not starts_booking:
         return (button_url or "").strip(), (followup_html or "").strip(), until
     if not until:
         until = "2026-09-15"
     return "", MAIL_FLOW_BOOKING_RESIDENT, until
+
+
+def apply_elka_rehearsal_mailing_button(
+    button_text: str | None,
+    button_url: str | None,
+    followup_html: str | None,
+    followup_until: str | None,
+) -> tuple[str, str, str, str | None]:
+    """Validate the rehearsal show exists and fill mailing button fields."""
+    from bot.utils.elka_rehearsal import (
+        ELKA_REHEARSAL_ADMIN_MISSING,
+        ELKA_REHEARSAL_BUTTON_TEXT,
+        find_elka_rehearsal_admin_event,
+    )
+
+    if not find_elka_rehearsal_admin_event():
+        raise ValueError(ELKA_REHEARSAL_ADMIN_MISSING)
+    text = (button_text or "").strip() or ELKA_REHEARSAL_BUTTON_TEXT
+    url, follow, until = resolve_mailing_button_fields(
+        starts_booking=False,
+        starts_elka_rehearsal=True,
+        button_url=button_url,
+        followup_html=followup_html,
+        followup_until=followup_until,
+    )
+    return text, url, follow, until
 
 
 # Повтор того же текста после кнопки рассылки — не чаще чем раз в 15 мин.
@@ -930,6 +972,15 @@ def campaign_followup_expired(
     follow_text = (campaign or {}).get("followup_html") or ""
     if followup_is_raffle_flow(follow_text):
         return False
+    if followup_is_elka_rehearsal_flow(follow_text):
+        from bot.utils.elka_rehearsal import ELKA_REHEARSAL_START_DT
+
+        now = now or now_msk()
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=MSK)
+        else:
+            now = now.astimezone(MSK)
+        return now > ELKA_REHEARSAL_START_DT
     if followup_is_residents_dates_flow(follow_text):
         shows = (
             list_mailing_residents_shows()

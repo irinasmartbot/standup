@@ -1552,6 +1552,11 @@ class VKBotApp:
             )
         return await load_events(event_format)
 
+    async def _load_public_check_events(self) -> list[dict[str, Any]]:
+        from bot.utils.elka_rehearsal import without_elka_rehearsal
+
+        return without_elka_rehearsal(await self._load_events("proverka"))
+
     async def send_menu(
         self,
         peer_id: int,
@@ -1626,6 +1631,18 @@ class VKBotApp:
 
         event_date = event.get("date") or ""
         event_time = event.get("time") or ""
+        from bot.utils.elka_rehearsal import is_elka_rehearsal_event
+        from bot.utils.ticket import event_already_passed
+
+        if is_elka_rehearsal_event(event) and event_already_passed(event_date, event_time):
+            from bot.db.mailing import FOLLOWUP_EXPIRED_TEXT
+
+            await self._send_text(
+                peer_id,
+                FOLLOWUP_EXPIRED_TEXT,
+                keyboard=self._main_menu_kb(peer_id),
+            )
+            return
         try:
             if datetime.strptime(event_date, "%d.%m.%Y").date() < now_msk().date():
                 await self._send_text(
@@ -2876,6 +2893,7 @@ class VKBotApp:
                 FOLLOWUP_EXPIRED_TEXT,
                 claim_mail_followup_send,
                 followup_is_booking_flow,
+                followup_is_elka_rehearsal_flow,
                 followup_is_raffle_flow,
                 followup_is_residents_dates_flow,
                 get_campaign_followup,
@@ -2916,6 +2934,30 @@ class VKBotApp:
                     )
                     return
                 await self._send_raffle_start(peer_id, vk_id)
+                return
+            if followup_is_elka_rehearsal_flow(follow):
+                if not claim_mail_followup_send(user_id=int(vk_id), text=follow or ""):
+                    logger.info(
+                        "Skip duplicate mailing elka rehearsal peer_id=%s vk_id=%s cid=%s",
+                        peer_id,
+                        vk_id,
+                        cid,
+                    )
+                    return
+                from bot.utils.elka_rehearsal import (
+                    ELKA_REHEARSAL_MISSING_TEXT,
+                    find_elka_rehearsal_event,
+                )
+
+                event = await find_elka_rehearsal_event()
+                if not event:
+                    await self._send_text(
+                        peer_id,
+                        ELKA_REHEARSAL_MISSING_TEXT,
+                        keyboard=self._main_menu_kb(peer_id),
+                    )
+                    return
+                await self._start_check_booking(peer_id, vk_id, event["id"])
                 return
             residents_event_id = parse_mailing_residents_event_id(follow)
             if residents_event_id:
@@ -3666,7 +3708,7 @@ class VKBotApp:
             _split_text,
             build_stata_report_all,
         )
-        from bot.utils.show_formats import MANAGER_STATA_FORMATS
+        from bot.utils.show_formats import MANAGER_STATA_BOOKING_FORMATS, MANAGER_STATA_FORMATS
 
         self._stata_all_await_date.add(int(vk_id))
         rows = get_manager_stata_bookings_for_date(
@@ -3675,7 +3717,7 @@ class VKBotApp:
             event_format="proverka",
             statuses=("booked", "confirmed"),
             event_formats=MANAGER_STATA_FORMATS,
-            booking_formats=MANAGER_STATA_FORMATS,
+            booking_formats=MANAGER_STATA_BOOKING_FORMATS,
         )
         chunks = _split_text(build_stata_report_all(rows, empty_text=EMPTY_TEXT_ALL))
         from bot.handlers.manager_stata import build_stata_report
@@ -5140,7 +5182,7 @@ class VKBotApp:
         self.peer_context[peer_id] = "check"
         logger.info("Loading check dates for peer_id=%s page=%s", peer_id, page)
         try:
-            events = await self._load_events("proverka")
+            events = await self._load_public_check_events()
         except Exception:
             logger.exception("Failed to load check events")
             self._clear_dates_card(peer_id)
@@ -5174,7 +5216,7 @@ class VKBotApp:
 
     async def _send_check_venues(self, peer_id: int) -> None:
         self.peer_context[peer_id] = "check"
-        events = await self._load_events("proverka")
+        events = await self._load_public_check_events()
         venues = sorted({e["location"] for e in events if e.get("location")})
         if not venues:
             await self.client.send_message(peer_id, "Пока нет актуальных площадок.", keyboard=self._main_menu_kb(peer_id))
@@ -5189,7 +5231,7 @@ class VKBotApp:
 
     async def _send_check_venue(self, peer_id: int, venue: str, *, vk_id: int | None = None) -> None:
         events = sorted(
-            [e for e in await self._load_events("proverka") if e.get("location") == venue],
+            [e for e in await self._load_public_check_events() if e.get("location") == venue],
             key=lambda e: datetime.strptime(e["date"], "%d.%m.%Y"),
         )
         if not events:
@@ -5217,7 +5259,7 @@ class VKBotApp:
         events = sorted(
             [
                 e
-                for e in await self._load_events("proverka")
+                for e in await self._load_public_check_events()
                 if e.get("location") == venue and e.get("date") == date
             ],
             key=lambda e: e.get("time") or "",
@@ -5237,7 +5279,7 @@ class VKBotApp:
         )
 
     async def _send_check_date(self, peer_id: int, date: str, *, vk_id: int | None = None) -> None:
-        events = [e for e in await self._load_events("proverka") if e["date"] == date]
+        events = [e for e in await self._load_public_check_events() if e["date"] == date]
         if not events:
             await self.client.send_message(peer_id, "Эта дата уже недоступна.", keyboard=self._main_menu_kb(peer_id))
             return
@@ -5252,7 +5294,7 @@ class VKBotApp:
         )
 
     async def _send_check_event(self, peer_id: int, event_id: Any, *, vk_id: int | None = None) -> None:
-        event = next((e for e in await self._load_events("proverka") if str(e["id"]) == str(event_id)), None)
+        event = next((e for e in await self._load_public_check_events() if str(e["id"]) == str(event_id)), None)
         if not event:
             await self.client.send_message(peer_id, "Мероприятие уже недоступно.", keyboard=self._main_menu_kb(peer_id))
             return

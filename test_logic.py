@@ -68,9 +68,11 @@ def test_callback_parsing():
 def test_mailing_booking_button_fields():
     from bot.db.mailing import (
         MAIL_FLOW_BOOKING_RESIDENT,
+        MAIL_FLOW_ELKA_REHEARSAL,
         MAIL_FLOW_RAFFLE,
         MAIL_FLOW_RESIDENTS_DATES,
         followup_is_booking_flow,
+        followup_is_elka_rehearsal_flow,
         followup_is_raffle_flow,
         followup_is_residents_booking_flow,
         followup_is_residents_dates_flow,
@@ -142,6 +144,18 @@ def test_mailing_booking_button_fields():
     assert follow5 == MAIL_FLOW_RAFFLE
     assert followup_is_raffle_flow(follow5)
     assert until5 is None
+
+    url6, follow6, until6 = resolve_mailing_button_fields(
+        starts_booking=False,
+        button_url="https://example.com",
+        followup_html="hello",
+        followup_until="",
+        starts_elka_rehearsal=True,
+    )
+    assert url6 == ""
+    assert follow6 == MAIL_FLOW_ELKA_REHEARSAL
+    assert followup_is_elka_rehearsal_flow(follow6)
+    assert until6 == "2026-12-07"
     print("mailing booking button fields: OK")
 
 
@@ -525,6 +539,7 @@ def test_mailing_followup_expires_after_show_start():
     from datetime import date, datetime, time
 
     from bot.db.mailing import (
+        MAIL_FLOW_ELKA_REHEARSAL,
         MAIL_FLOW_RAFFLE,
         MAIL_FLOW_RESIDENTS_DATES,
         campaign_followup_expired,
@@ -584,6 +599,19 @@ def test_mailing_followup_expires_after_show_start():
     }
     assert not campaign_followup_expired(raffle_flow, now=after)
     assert not campaign_followup_expired(raffle_flow, now=next_day)
+
+    elka_flow = {
+        "followup_until": date(2026, 12, 7),
+        "followup_html": MAIL_FLOW_ELKA_REHEARSAL,
+        "body_html": "",
+        "filters": {},
+    }
+    elka_before = datetime(2026, 12, 7, 18, 59, tzinfo=MSK)
+    elka_start = datetime(2026, 12, 7, 19, 0, tzinfo=MSK)
+    elka_after = datetime(2026, 12, 7, 19, 1, tzinfo=MSK)
+    assert not campaign_followup_expired(elka_flow, now=elka_before)
+    assert not campaign_followup_expired(elka_flow, now=elka_start)
+    assert campaign_followup_expired(elka_flow, now=elka_after)
     print("mailing followup expires after show start: OK")
 
 
@@ -667,8 +695,11 @@ def test_residents_format():
     from bot.utils.show_formats import (
         BEST,
         BOOKING_FORMAT_CHECK,
+        ELKA,
         EVENT_FORMAT_CHECK,
+        FREE_BOOKING_FORMATS,
         HITLOTO,
+        MANAGER_STATA_BOOKING_FORMATS,
         MANAGER_STATA_FORMATS,
         MY_BOOKINGS_FORMATS,
         OFFLINE_GIFT_EVENT_FORMATS,
@@ -684,6 +715,11 @@ def test_residents_format():
     assert RESIDENTS in BOOKING_FORMAT_CHECK
     assert RESIDENTS in MANAGER_STATA_FORMATS
     assert RESIDENTS in MY_BOOKINGS_FORMATS
+    assert ELKA in BOOKING_FORMAT_CHECK
+    assert ELKA in FREE_BOOKING_FORMATS
+    assert ELKA in MY_BOOKINGS_FORMATS
+    assert ELKA in MANAGER_STATA_BOOKING_FORMATS
+    assert ELKA not in MANAGER_STATA_FORMATS
     assert OFFLINE_GIFT_EVENT_FORMATS == (PROVERKA, BEST, HITLOTO, RESIDENTS)
     crud_src = Path("bot/db/crud.py").read_text(encoding="utf-8")
     assert "OFFLINE_GIFT_EVENT_FORMATS" in crud_src
@@ -1308,6 +1344,27 @@ def test_residents_reminder_24h_text():
     assert reminder_24h_show_phrase("residents") == "завтрашний сольник от резидентов"
     assert reminder_24h_show_phrase("proverka") == "завтрашнюю проверку материала"
     assert reminder_24h_show_phrase(None) == "завтрашнюю проверку материала"
+    elka_phrase = reminder_24h_show_phrase(
+        "proverka",
+        event_date="07.12.2026",
+        event_time="19:00",
+        event_location="Temple Bar",
+    )
+    assert elka_phrase == "завтрашнюю репетицию «Ёлки для взрослых»"
+    elka_24h = proverka_reminder_24h_text(
+        date_str="7 декабря",
+        event_time="19:00",
+        address_line="Temple Bar",
+        guests=2,
+        expandable=False,
+        booking_format="proverka",
+        event_date="07.12.2026",
+        event_location="Temple Bar",
+    )
+    assert "репетицию «Ёлки для взрослых»" in elka_24h
+    assert "проверку материала" not in elka_24h
+    assert "19:00" in elka_24h
+    assert "7 декабря" in elka_24h
     residents = proverka_reminder_24h_text(
         date_str="18 ноября",
         event_time="20:00",
@@ -1332,6 +1389,62 @@ def test_residents_reminder_24h_text():
     assert "booking_format=booking_format" in tg_src
     assert "booking_format=booking_format" in vk_src
     print("residents reminder 24h text: OK")
+
+
+def test_elka_rehearsal_mailing_and_ticket():
+    from pathlib import Path
+
+    from bot.utils.elka_rehearsal import (
+        ELKA_REHEARSAL_TICKET,
+        elka_rehearsal_ticket_path,
+        is_elka_rehearsal_slot,
+        rehearsal_booking_format,
+        without_elka_rehearsal,
+    )
+    from bot.utils.ticket import generate_ticket, list_ticket_templates
+
+    assert is_elka_rehearsal_slot("07.12.2026", "19:00", "Temple Bar")
+    assert is_elka_rehearsal_slot("07.12.2026", "19:00", None)
+    assert is_elka_rehearsal_slot(
+        "07.12.2026",
+        "19:00",
+        "Temple Bar, м. Курская, Нижний Сусальный переулок, дом 5, стр. 4а",
+    )
+    assert not is_elka_rehearsal_slot("07.12.2026", "19:00", "Escobar")
+    assert not is_elka_rehearsal_slot("07.12.2026", "18:00", "Temple Bar")
+    assert not is_elka_rehearsal_slot("08.12.2026", "19:00", "Temple Bar")
+    assert rehearsal_booking_format("07.12.2026", "19:00", "Temple Bar") == "elka"
+    assert rehearsal_booking_format("08.12.2026", "19:00", "Temple Bar") == "proverka"
+    hidden = without_elka_rehearsal(
+        [
+            {"date": "07.12.2026", "time": "19:00", "location": "Temple Bar"},
+            {"date": "08.12.2026", "time": "19:00", "location": "Temple Bar"},
+        ]
+    )
+    assert [e["date"] for e in hidden] == ["08.12.2026"]
+    path = elka_rehearsal_ticket_path("07.12.2026", "19:00", "Temple Bar")
+    assert path and Path(path).is_file()
+    assert Path(path) == ELKA_REHEARSAL_TICKET
+    poster = Path("фото") / "afisha" / "elka-dlya-vzroslyh.png"
+    assert poster.is_file()
+    assert not any("elka_rehearsal" in item.replace("\\", "/") for item in list_ticket_templates())
+    buf = generate_ticket("Тест", "07.12.2026", "19:00", "Temple Bar", 2)
+    assert buf.getbuffer().nbytes > 1000
+    other = generate_ticket("Тест", "08.12.2026", "19:00", "Temple Bar", 2)
+    assert buf.getvalue() != other.getvalue()
+
+    mailing_src = Path("bot/handlers/mailing_callbacks.py").read_text(encoding="utf-8")
+    vk_src = Path("bot/vk/app.py").read_text(encoding="utf-8")
+    tab_src = Path("bot/admin/mailing_tab.py").read_text(encoding="utf-8")
+    assert "start_elka_rehearsal_booking_from_call" in mailing_src
+    assert "followup_is_elka_rehearsal_flow" in vk_src
+    assert 'name="starts_elka_rehearsal"' in tab_src
+    assert "Зарегистрироваться" in tab_src
+    booking_src = Path("bot/handlers/booking.py").read_text(encoding="utf-8")
+    admin_src = Path("bot/admin/app.py").read_text(encoding="utf-8")
+    assert 'booking_format="elka"' in booking_src
+    assert '"elka": "елка"' in admin_src
+    print("elka rehearsal mailing and ticket: OK")
 
 
 def test_vk_same_day_warning_import():
@@ -1484,6 +1597,7 @@ async def main():
     test_vk_certificate_flow()
     test_vk_raffle_screenshot_avoids_tg_handler_import()
     test_residents_reminder_24h_text()
+    test_elka_rehearsal_mailing_and_ticket()
     test_vk_same_day_warning_import()
     test_random_show_covers()
     test_stata_phone_format()

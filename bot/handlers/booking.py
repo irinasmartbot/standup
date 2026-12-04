@@ -34,6 +34,7 @@ from bot.pdn_consent import (
     CONSENT_TEXT,
 )
 from bot.services.sheets import load_events, get_event, get_event_by_id
+from bot.utils.elka_rehearsal import without_elka_rehearsal
 from bot.utils.show_formats import RESIDENTS
 from bot.utils.bot_commands import refresh_user_commands
 from bot.utils.booking_texts import reminder_details_cut, same_day_booking_warning
@@ -228,8 +229,12 @@ class BookingState(StatesGroup):
     waiting_new_phone = State()
 
 
+async def _public_check_events():
+    return without_elka_rehearsal(await load_events())
+
+
 async def check_dates_kb():
-    events = await load_events()
+    events = await _public_check_events()
     dates = sorted(set(e["date"] for e in events), key=lambda d: datetime.strptime(d, "%d.%m.%Y"))
     kb = InlineKeyboardBuilder()
     for date in dates:
@@ -302,6 +307,76 @@ async def check_format_entry(message):
     )
 
 
+async def start_elka_rehearsal_booking_from_call(
+    call: CallbackQuery, state: FSMContext
+) -> None:
+    """Mailing button: register for the 7 Dec rehearsal using the проверка flow."""
+    from bot.db.mailing import FOLLOWUP_EXPIRED_TEXT
+    from bot.utils.elka_rehearsal import (
+        ELKA_REHEARSAL_MISSING_TEXT,
+        find_elka_rehearsal_event,
+    )
+
+    event = await find_elka_rehearsal_event()
+    if not event:
+        await reply_target(call).answer(ELKA_REHEARSAL_MISSING_TEXT)
+        await call.answer()
+        return
+    event_date = event["date"]
+    event_time = event["time"]
+    if event_already_passed(event_date, event_time):
+        await reply_target(call).answer(FOLLOWUP_EXPIRED_TEXT)
+        await call.answer()
+        return
+
+    existing = get_booking(call.from_user.id, event_date, event_time)
+    if existing:
+        date_str = format_date(event_date)
+        kb = InlineKeyboardBuilder()
+        kb.button(text="Отменить бронь", callback_data=f"cancel_confirm_{existing[0]}")
+        kb.adjust(1)
+        await reply_target(call).answer(
+            f"⚠️ ВНИМАНИЕ, мы уже внесли Вас в списки гостей:\n\n"
+            f"Дата: {date_str}\n"
+            f"Время: {existing[6]}\n"
+            f"Локация: {existing[8]}\n"
+            f"Количество гостей: {existing[9]} чел.\n\n"
+            f"Вы не можете забронировать повторный билет на данное мероприятие",
+            reply_markup=kb.as_markup(),
+        )
+        await call.answer()
+        return
+
+    name = " ".join(
+        p for p in (call.from_user.first_name or "", call.from_user.last_name or "") if p
+    ).strip()
+    await state.update_data(
+        event_date=event_date,
+        event_time=event_time,
+        event_id=event.get("id"),
+        event_format=event.get("format") or "proverka",
+        booking_format="elka",
+        name=name,
+    )
+
+    same_day_alert = same_day_booking_warning(
+        call.from_user.id, event_date, exclude_time=event_time, for_alert=True
+    )
+    if not has_pdn_consent(telegram_id=call.from_user.id):
+        await _send_pdn_consent_tg(call.message, CB_CONSENT_BOOKING)
+        if same_day_alert:
+            await call.answer(same_day_alert, show_alert=True)
+        else:
+            await call.answer()
+        return
+
+    await _ask_booking_name(call, state)
+    if same_day_alert:
+        await call.answer(same_day_alert, show_alert=True)
+    else:
+        await call.answer()
+
+
 @router.callback_query(lambda c: c.data == "check")
 async def check_format(call: CallbackQuery):
     await _delete_previous_menu_message(call)
@@ -341,7 +416,7 @@ async def check_dates(call: CallbackQuery):
 async def by_venue(call: CallbackQuery):
     await _delete_previous_menu_message(call)
     message = reply_target(call)
-    events = await load_events()
+    events = await _public_check_events()
     venues = sorted(set(e["location"] for e in events))
     kb = InlineKeyboardBuilder()
     for venue in venues:
@@ -363,7 +438,7 @@ async def venue_events(call: CallbackQuery):
     await _delete_previous_menu_message(call)
     message = reply_target(call)
     venue = call.data.replace("venue_", "")
-    events = await load_events()
+    events = await _public_check_events()
     filtered = sorted(
         [e for e in events if e["location"] == venue],
         key=lambda x: datetime.strptime(x["date"], "%d.%m.%Y"),
@@ -401,7 +476,7 @@ async def venue_date_events(call: CallbackQuery):
     message = reply_target(call)
     payload = call.data.replace("venue_date_", "", 1)
     date, venue = payload.split("_", 1)
-    events = await load_events()
+    events = await _public_check_events()
     day_events = sorted(
         [e for e in events if e["location"] == venue and e["date"] == date],
         key=lambda x: x["time"],
@@ -437,7 +512,7 @@ async def show_event(call: CallbackQuery):
     await _delete_previous_menu_message(call)
     message = reply_target(call)
     date = call.data.replace("date_", "")
-    events = await load_events()
+    events = await _public_check_events()
     day_events = [e for e in events if e["date"] == date]
     if not day_events:
         await message.answer("Это мероприятие уже прошло 😊 Выбери новую дату!", reply_markup=await check_dates_kb())
@@ -459,7 +534,7 @@ async def show_specific_event(call: CallbackQuery):
     await _delete_previous_menu_message(call)
     message = reply_target(call)
     event_date, event_time = call.data.replace("event_", "", 1).split("_", 1)
-    events = await load_events()
+    events = await _public_check_events()
     event = next((e for e in events if e["date"] == event_date and e["time"] == event_time), None)
     if event:
         await send_event_card(message, event, telegram_id=call.from_user.id)
@@ -471,7 +546,7 @@ async def show_specific_venue_event(call: CallbackQuery):
     await _delete_previous_menu_message(call)
     message = reply_target(call)
     venue, event_date, event_time = call.data.replace("venue_event_", "", 1).rsplit("_", 2)
-    events = await load_events()
+    events = await _public_check_events()
     event = next(
         (
             e for e in events
@@ -770,6 +845,14 @@ async def _create_booking_after_guests(
     event_id = data.get("event_id")
     event_format = data.get("event_format") or "proverka"
     booking_format = data.get("booking_format") or "proverka"
+    from bot.utils.elka_rehearsal import rehearsal_booking_format
+
+    booking_format = rehearsal_booking_format(
+        event_date,
+        event_time,
+        data.get("event_location"),
+        default=booking_format,
+    )
     event = None
     if event_id:
         event = await get_event_by_id(event_id, event_format)
@@ -1647,7 +1730,7 @@ async def _dispatch_ui_text_command(
         return True
 
     if key in venues_keys:
-        events = await load_events()
+        events = await _public_check_events()
         venues = sorted(set(e["location"] for e in events))
         kb = InlineKeyboardBuilder()
         for venue in venues:

@@ -397,6 +397,14 @@ def start_session(sessions: dict[int, dict], vk_id: int, event: dict[str, Any]) 
         "event_format": event.get("format") or "proverka",
         "booking_format": event.get("format") or "proverka",
     }
+    from bot.utils.elka_rehearsal import rehearsal_booking_format
+
+    session["booking_format"] = rehearsal_booking_format(
+        event.get("date"),
+        event.get("time"),
+        event.get("location"),
+        default=session["booking_format"],
+    )
     sessions[vk_id] = session
     return session
 

@@ -56,6 +56,7 @@ def _rename_form(cid, title: str, *, from_detail: bool = False) -> str:
 
 def _content_edit_form(detail: dict) -> str:
     from bot.db.mailing import (
+        followup_is_elka_rehearsal_flow,
         followup_is_raffle_flow,
         followup_is_residents_booking_flow,
         followup_is_residents_dates_flow,
@@ -76,8 +77,9 @@ def _content_edit_form(detail: dict) -> str:
     dates_on = followup_is_residents_dates_flow(follow)
     raffle_on = followup_is_raffle_flow(follow)
     booking_on = followup_is_residents_booking_flow(follow)
+    elka_on = followup_is_elka_rehearsal_flow(follow)
     event_id = parse_mailing_residents_event_id(follow) or ""
-    follow_display = "" if (dates_on or raffle_on or booking_on) else follow
+    follow_display = "" if (dates_on or raffle_on or booking_on or elka_on) else follow
     try:
         residents_shows = list_mailing_residents_shows()
     except Exception:
@@ -101,6 +103,7 @@ def _content_edit_form(detail: dict) -> str:
     dates_checked = " checked" if dates_on else ""
     booking_checked = " checked" if booking_on else ""
     raffle_checked = " checked" if raffle_on else ""
+    elka_checked = " checked" if elka_on else ""
     preview_checked = " checked" if preview_off else ""
     show_wrap_hidden = "" if booking_on else " hidden"
     channel = str(detail.get("channel") or "telegram").strip() or "telegram"
@@ -163,6 +166,12 @@ def _content_edit_form(detail: dict) -> str:
     <label><input type="checkbox" name="starts_raffle" value="1"
       id="mail-edit-starts-raffle"{raffle_checked}> Розыгрыш за отзыв в личке VK. Только ВК.</label>
   </fieldset>
+  <fieldset class="mailing-row">
+    <legend>Репетиция ёлки 7 декабря</legend>
+    <label><input type="checkbox" name="starts_elka_rehearsal" value="1"
+      id="mail-edit-elka-rehearsal"{elka_checked}> После «Зарегистрироваться» сразу начать регистрацию
+      на репетицию «Ёлки для взрослых» 7 декабря 19:00 Temple Bar</label>
+  </fieldset>
   <label>Кнопка актуальна до (дата шоу)
     <input type="date" name="followup_until" value="{_h(until_val)}">
   </label>
@@ -194,19 +203,29 @@ def _content_edit_form(detail: dict) -> str:
   var resDates = document.getElementById('mail-edit-residents-dates');
   var resShow = document.getElementById('mail-edit-residents-event-id');
   var raffleBtn = document.getElementById('mail-edit-starts-raffle');
+  var elkaBtn = document.getElementById('mail-edit-elka-rehearsal');
   function residentsDateIso(){{
     if (!resShow) return '';
     var opt = resShow.options[resShow.selectedIndex];
     return (opt && opt.getAttribute('data-date')) || '';
   }}
+  function defaultFlowButton(value){{
+    return !value || ['Забронировать','Выбрать дату','Подробнее','Зарегистрироваться'].indexOf(value) >= 0;
+  }}
   function sync(){{
     var datesOn = !!(resDates && resDates.checked);
     var bookOn = !!(resBooking && resBooking.checked);
     var raffleOn = !!(raffleBtn && raffleBtn.checked);
+    var elkaOn = !!(elkaBtn && elkaBtn.checked);
     var wrap = document.getElementById('mail-edit-residents-show-wrap');
     if (wrap) wrap.hidden = !bookOn;
     var btnEl = form.querySelector('[name=button_text]');
     var untilEl = form.querySelector('[name=followup_until]');
+    if (elkaOn) {{
+      if (btnEl && defaultFlowButton(btnEl.value.trim())) btnEl.value = 'Зарегистрироваться';
+      if (untilEl && !untilEl.value) untilEl.value = '2026-12-07';
+      return;
+    }}
     if (raffleOn) {{
       if (btnEl && !btnEl.value.trim()) btnEl.value = 'Подробнее';
       return;
@@ -223,17 +242,28 @@ def _content_edit_form(detail: dict) -> str:
   if (resDates) resDates.addEventListener('change', function(){{
     if (resDates.checked && resBooking) resBooking.checked = false;
     if (resDates.checked && raffleBtn) raffleBtn.checked = false;
+    if (resDates.checked && elkaBtn) elkaBtn.checked = false;
     sync();
   }});
   if (resBooking) resBooking.addEventListener('change', function(){{
     if (resBooking.checked && resDates) resDates.checked = false;
     if (resBooking.checked && raffleBtn) raffleBtn.checked = false;
+    if (resBooking.checked && elkaBtn) elkaBtn.checked = false;
     sync();
   }});
   if (raffleBtn) raffleBtn.addEventListener('change', function(){{
     if (raffleBtn.checked) {{
       if (resDates) resDates.checked = false;
       if (resBooking) resBooking.checked = false;
+      if (elkaBtn) elkaBtn.checked = false;
+    }}
+    sync();
+  }});
+  if (elkaBtn) elkaBtn.addEventListener('change', function(){{
+    if (elkaBtn.checked) {{
+      if (resDates) resDates.checked = false;
+      if (resBooking) resBooking.checked = false;
+      if (raffleBtn) raffleBtn.checked = false;
     }}
     sync();
   }});
@@ -800,6 +830,11 @@ def render_mailing_tab(
       <legend>Кнопка розыгрыша</legend>
       <label><input type="checkbox" name="starts_raffle" value="1" id="mail-starts-raffle"> После кнопки сразу открыть розыгрыш за отзыв в личке VK (как #flow=raffle). Ссылку и «после кнопки» заполнять не нужно. Только ВК.</label>
     </fieldset>
+    <fieldset class="mailing-row">
+      <legend>Репетиция ёлки 7 декабря</legend>
+      <label><input type="checkbox" name="starts_elka_rehearsal" value="1" id="mail-elka-rehearsal"> После «Зарегистрироваться» сразу начать регистрацию на репетицию «Ёлки для взрослых» 7 декабря 19:00 Temple Bar (имя, телефон, гости — как проверка). Ссылку и «после кнопки» заполнять не нужно.</label>
+      <p class="muted" style="margin:6px 0 0">Нужна активная Проверка в афише на 07.12.2026 19:00 Temple Bar. Кнопка жива до начала шоу.</p>
+    </fieldset>
     <label>Кнопка актуальна до (дата шоу)
       <input type="date" name="followup_until">
       <span class="muted">Для «Выбрать дату» оставьте пустым — список всегда из афиши. Для остальных писем: после этой даты и в день шоу после начала — «уже неактуально». Если пусто, возьмём дату шоу из фильтров ниже.</span>
@@ -1230,16 +1265,27 @@ var MAIL_RESIDENTS_LAST_DATE = """
   var resDates = document.getElementById('mail-residents-dates');
   var resShow = document.getElementById('mail-residents-event-id');
   var raffleBtn = document.getElementById('mail-starts-raffle');
+  var elkaBtn = document.getElementById('mail-elka-rehearsal');
   var residentsLastDate = MAIL_RESIDENTS_LAST_DATE || '';
   function residentsDateIso(){
     if (!resShow) return '';
     var opt = resShow.options[resShow.selectedIndex];
     return (opt && opt.getAttribute('data-date')) || '';
   }
+  function defaultFlowButton(value){
+    return !value || ['Забронировать','Выбрать дату','Подробнее','Зарегистрироваться'].indexOf(value) >= 0;
+  }
   function syncResidentsBooking(){
     var datesOn = !!(resDates && resDates.checked);
     var bookOn = !!(resBooking && resBooking.checked);
     var raffleOn = !!(raffleBtn && raffleBtn.checked);
+    var elkaOn = !!(elkaBtn && elkaBtn.checked);
+    if (elkaOn) {
+      if (resDates) resDates.checked = false;
+      if (resBooking) resBooking.checked = false;
+      if (raffleBtn) raffleBtn.checked = false;
+      datesOn = bookOn = raffleOn = false;
+    }
     if (datesOn && bookOn && resBooking) resBooking.checked = false;
     if (raffleOn && (datesOn || bookOn) && raffleBtn) raffleBtn.checked = false;
     raffleOn = !!(raffleBtn && raffleBtn.checked);
@@ -1248,6 +1294,11 @@ var MAIL_RESIDENTS_LAST_DATE = """
     if (wrap) wrap.hidden = !bookOn;
     var btnEl = form.querySelector('[name=button_text]');
     var untilEl = form.querySelector('[name=followup_until]');
+    if (elkaOn) {
+      if (btnEl && defaultFlowButton(btnEl.value.trim())) btnEl.value = 'Зарегистрироваться';
+      if (untilEl && !untilEl.value) untilEl.value = '2026-12-07';
+      return;
+    }
     if (raffleOn) {
       if (btnEl && !btnEl.value.trim()) btnEl.value = 'Подробнее';
       if (untilEl) untilEl.value = '';
@@ -1266,12 +1317,14 @@ var MAIL_RESIDENTS_LAST_DATE = """
   if (resDates) resDates.addEventListener('change', function(){
     if (resDates.checked && resBooking) resBooking.checked = false;
     if (resDates.checked && raffleBtn) raffleBtn.checked = false;
+    if (resDates.checked && elkaBtn) elkaBtn.checked = false;
     syncResidentsBooking();
     saveDraft();
   });
   if (resBooking) resBooking.addEventListener('change', function(){
     if (resBooking.checked && resDates) resDates.checked = false;
     if (resBooking.checked && raffleBtn) raffleBtn.checked = false;
+    if (resBooking.checked && elkaBtn) elkaBtn.checked = false;
     syncResidentsBooking();
     saveDraft();
   });
@@ -1279,6 +1332,16 @@ var MAIL_RESIDENTS_LAST_DATE = """
     if (raffleBtn.checked) {
       if (resDates) resDates.checked = false;
       if (resBooking) resBooking.checked = false;
+      if (elkaBtn) elkaBtn.checked = false;
+    }
+    syncResidentsBooking();
+    saveDraft();
+  });
+  if (elkaBtn) elkaBtn.addEventListener('change', function(){
+    if (elkaBtn.checked) {
+      if (resDates) resDates.checked = false;
+      if (resBooking) resBooking.checked = false;
+      if (raffleBtn) raffleBtn.checked = false;
     }
     syncResidentsBooking();
     saveDraft();

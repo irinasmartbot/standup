@@ -144,6 +144,8 @@ async def send_vk_booking_reminder(
             guests=guests or 1,
             expandable=False,
             booking_format=booking_format,
+            event_date=event_date,
+            event_location=event_location,
         )
 
     msg_id = await client.send_message(
@@ -330,6 +332,12 @@ async def process_due_vk_reminders(client: VKClient, *, community_link: str, man
     await _process_format_reminders(
         client,
         booking_format="certificate",
+        community_link=community_link,
+        manager_link=manager_link,
+    )
+    await _process_format_reminders(
+        client,
+        booking_format="elka",
         community_link=community_link,
         manager_link=manager_link,
     )

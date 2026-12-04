@@ -12,6 +12,7 @@ _FORMAT_LABELS = {
     "rozygrysh": "розыгрыш",
     "best": "StandUp BEST",
     "hitloto": "Хитлото",
+    "elka": "Ёлка для взрослых",
 }
 
 
@@ -96,8 +97,21 @@ def ticket_window_open(event_date: str) -> bool:
     return days_until <= 1
 
 
-def reminder_24h_show_phrase(booking_format: str | None = None) -> str:
+def reminder_24h_show_phrase(
+    booking_format: str | None = None,
+    *,
+    event_date: str | None = None,
+    event_time: str | None = None,
+    event_location: str | None = None,
+) -> str:
     """Как назвать шоу в напоминании за сутки — по формату брони."""
+    from bot.utils.elka_rehearsal import (
+        ELKA_REHEARSAL_SHOW_PHRASE,
+        is_elka_rehearsal_slot,
+    )
+
+    if is_elka_rehearsal_slot(event_date, event_time, event_location):
+        return ELKA_REHEARSAL_SHOW_PHRASE
     fmt = (booking_format or "proverka").strip().lower()
     if fmt == "residents":
         return "завтрашний сольник от резидентов"
@@ -112,6 +126,8 @@ def proverka_reminder_24h_text(
     guests: int,
     expandable: bool = True,
     booking_format: str | None = None,
+    event_date: str | None = None,
+    event_location: str | None = None,
 ) -> str:
     """Текст напоминания за сутки для проверки или сольника (TG/VK)."""
     time = escape(event_time or "")
@@ -122,7 +138,12 @@ def proverka_reminder_24h_text(
             address_display += "."
     else:
         address_display = f"📍 {address}" if address else "📍 Адрес"
-    show_phrase = reminder_24h_show_phrase(booking_format)
+    show_phrase = reminder_24h_show_phrase(
+        booking_format,
+        event_date=event_date,
+        event_time=event_time,
+        event_location=event_location,
+    )
     body = (
         f"Привет! 😊 Пишу подтвердить бронь на {show_phrase} "
         f"({escape(date_str)})! 🎤\n\n"

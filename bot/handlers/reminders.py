@@ -73,6 +73,8 @@ async def send_booking_reminder(row, reminder_type, *, booking_format: str = "pr
             guests=guests or 1,
             expandable=False,
             booking_format=booking_format,
+            event_date=event_date,
+            event_location=event_location,
         )
 
     await _clear_prev_buttons(booking_id, telegram_id)
@@ -131,7 +133,7 @@ async def process_due_reminders():
     from bot.utils.reminder_schedule import plan_booking_reminders
 
     now = now_msk().replace(tzinfo=None)
-    for booking_format in ("proverka", "residents"):
+    for booking_format in ("proverka", "residents", "elka"):
         for row in get_booked_for_reminders(booking_format):
             if not _is_telegram_reminder_row(row):
                 continue
