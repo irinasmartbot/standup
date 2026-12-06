@@ -14,6 +14,12 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Json
 
 from bot.config import BOOKINGS_SOURCE, DATABASE_URL
+from bot.utils.elka_rehearsal import (
+    ELKA_REHEARSAL_BOOKING_FORMAT,
+    ELKA_REHEARSAL_DATE_ISO,
+    ELKA_REHEARSAL_LOCATION_NEEDLE,
+    ELKA_REHEARSAL_TIME,
+)
 from bot.utils.ticket import MSK, now_msk
 
 logger = logging.getLogger(__name__)
@@ -1047,6 +1053,7 @@ def normalize_filters(raw: dict | None) -> dict[str, Any]:
         "has_phone": bool(data.get("has_phone")),
         "exclude_blocked": bool(data.get("exclude_blocked", True)),
         "exclude_today_bookings": bool(data.get("exclude_today_bookings")),
+        "exclude_elka_rehearsal": bool(data.get("exclude_elka_rehearsal")),
         "exclude_queued": bool(data.get("exclude_queued")),
         "exclude_sent_days": exclude_days,
         "batch_limit": batch_limit,
@@ -1160,6 +1167,35 @@ def _audience_sql(channel: str, filters: dict) -> tuple[str, dict]:
                 WHERE b.user_id = u.id
                   AND b.status IN ('booked', 'confirmed')
                   AND e.event_date = %(today_msk)s::date
+            )
+            """
+        )
+
+    if filters.get("exclude_elka_rehearsal"):
+        params["elka_date"] = ELKA_REHEARSAL_DATE_ISO
+        params["elka_time"] = ELKA_REHEARSAL_TIME
+        params["elka_format"] = ELKA_REHEARSAL_BOOKING_FORMAT
+        params["elka_location"] = f"%{ELKA_REHEARSAL_LOCATION_NEEDLE}%"
+        where.append(
+            """
+            NOT EXISTS (
+                SELECT 1
+                FROM bookings b
+                JOIN events e ON e.id = b.event_id
+                WHERE b.user_id = u.id
+                  AND b.status IN ('booked', 'confirmed')
+                  AND e.event_date = %(elka_date)s::date
+                  AND (
+                    LOWER(TRIM(COALESCE(b.format, ''))) = %(elka_format)s
+                    OR (
+                      to_char(e.event_time, 'HH24:MI') = %(elka_time)s
+                      AND (
+                        e.location IS NULL
+                        OR BTRIM(e.location) = ''
+                        OR LOWER(e.location) LIKE %(elka_location)s
+                      )
+                    )
+                  )
             )
             """
         )

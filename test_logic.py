@@ -243,6 +243,32 @@ def test_mailing_exclude_queued():
     print("mailing exclude queued: OK")
 
 
+def test_mailing_exclude_elka_rehearsal():
+    from bot.db.mailing import _audience_sql, normalize_filters
+    from bot.utils.elka_rehearsal import ELKA_REHEARSAL_DATE_ISO
+
+    off = normalize_filters({})
+    assert off["exclude_elka_rehearsal"] is False
+    on = normalize_filters({"exclude_elka_rehearsal": "1"})
+    assert on["exclude_elka_rehearsal"] is True
+    sql_off, params_off = _audience_sql("telegram", off)
+    sql_on, params_on = _audience_sql("telegram", on)
+    assert "elka_date" not in params_off
+    assert "%(elka_date)s" not in sql_off
+    assert params_on["elka_date"] == ELKA_REHEARSAL_DATE_ISO
+    assert params_on["elka_format"] == "elka"
+    assert params_on["elka_time"] == "19:00"
+    assert "%(elka_date)s" in sql_on
+    assert "b.status IN ('booked', 'confirmed')" in sql_on
+    from pathlib import Path
+
+    tab_src = Path("bot/admin/mailing_tab.py").read_text(encoding="utf-8")
+    app_src = Path("bot/admin/app.py").read_text(encoding="utf-8")
+    assert 'name="exclude_elka_rehearsal"' in tab_src
+    assert '"exclude_elka_rehearsal"' in app_src
+    print("mailing exclude elka rehearsal: OK")
+
+
 def test_mailing_edit_scheduled_content():
     from datetime import timedelta
     from pathlib import Path
@@ -1655,6 +1681,7 @@ async def main():
     test_mailing_booking_button_fields()
     test_mailing_schedule_and_templates()
     test_mailing_exclude_queued()
+    test_mailing_exclude_elka_rehearsal()
     test_mailing_edit_scheduled_content()
     test_mailing_real_remaining_time()
     test_mailing_best_show_fill()

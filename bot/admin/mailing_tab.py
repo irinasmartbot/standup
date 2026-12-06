@@ -871,6 +871,11 @@ def render_mailing_tab(
       <label><input type="checkbox" name="exclude_queued" value="1"> Не брать тех, кто уже в очереди другой рассылки</label>
       <p class="muted" style="margin:6px 0 0">Чтобы заранее поставить два письма в один день: сначала первую с лимитом (половина), затем эту с галочкой и без лимита. На первую галочку не ставьте. Смотрит очередь, которая ещё не ушла, а не только уже отправленные.</p>
     </fieldset>
+    <fieldset class="mailing-row">
+      <legend>Ёлка 7 декабря</legend>
+      <label><input type="checkbox" name="exclude_elka_rehearsal" value="1"> Не слать тем, у кого регистрация, бронь или билет на репетицию ёлки 07.12</label>
+      <p class="muted" style="margin:6px 0 0">Не берём тех, у кого на 07.12.2026 есть регистрация или билет (формат «елка» или слот 19:00 Temple Bar). Кто отменил — письмо получит.</p>
+    </fieldset>
     <details class="mailing-cut" data-persist-key="mailing:audience-filters">
       <summary><strong>Фильтры аудитории</strong>
         <span class="details-action"><span class="closed-label">Развернуть</span>
@@ -1461,6 +1466,7 @@ var MAIL_RESIDENTS_LAST_DATE = """
       var ex = form.querySelector('[name="exclude_sent_days"]');
       if (ex) ex.value = '0';
       form.querySelectorAll('input[name="exclude_queued"]').forEach(function(el){ el.checked = false; });
+      form.querySelectorAll('input[name="exclude_elka_rehearsal"]').forEach(function(el){ el.checked = false; });
       var both = form.querySelector('input[name="channel"][value="both"]');
       if (both) both.checked = true;
       box.innerHTML = '<span class="muted">Фильтры сброшены. Нажмите «Посчитать аудиторию».</span>';
@@ -1527,6 +1533,7 @@ var MAIL_RESIDENTS_LAST_DATE = """
           ' · exclude ' + (f.exclude_sent_days || 0) + ' дн.' +
           (f.exclude_queued ? ' · без очереди других рассылок' : '') +
           (f.exclude_today_bookings ? ' · без сегодняшних шоу' : '') +
+          (f.exclude_elka_rehearsal ? ' · без ёлки 07.12' : '') +
           '</span>' + hint;
         box.innerHTML = html;
         box.dataset.previewHtml = html;
