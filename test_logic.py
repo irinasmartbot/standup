@@ -269,6 +269,66 @@ def test_mailing_exclude_elka_rehearsal():
     print("mailing exclude elka rehearsal: OK")
 
 
+def test_mailing_filter_event_ids():
+    from bot.db.mailing import _audience_sql, normalize_filters
+
+    empty = normalize_filters({})
+    assert empty["event_ids"] == []
+    picked = normalize_filters({"event_ids": ["16038", "nope", 16038]})
+    assert picked["event_ids"] == [16038]
+    assert picked["booking_statuses"] == ["booked", "confirmed"]
+    with_status = normalize_filters(
+        {"event_ids": [16038], "booking_statuses": ["booked"]}
+    )
+    assert with_status["booking_statuses"] == ["booked"]
+    cancelled = normalize_filters(
+        {
+            "event_ids": [16038],
+            "booking_statuses": ["cancelled"],
+            "date_from": "2026-12-07",
+        }
+    )
+    assert cancelled["booking_statuses"] == ["cancelled"]
+    assert cancelled["event_ids"] == [16038]
+    assert cancelled["date_from"] == "2026-12-07"
+    sql_cancel, params_cancel = _audience_sql("telegram", cancelled)
+    assert "b.event_id = ANY(%(event_ids)s)" in sql_cancel
+    assert "b.status = ANY(%(booking_statuses)s)" in sql_cancel
+    assert params_cancel["booking_statuses"] == ["cancelled"]
+    assert params_cancel["event_ids"] == [16038]
+    assert "e.event_date" in sql_cancel
+    mixed = normalize_filters(
+        {
+            "event_ids": [16038],
+            "booking_statuses": ["active", "cancelled"],
+        }
+    )
+    assert mixed["booking_statuses"] == ["booked", "confirmed", "cancelled"]
+    sql_off, params_off = _audience_sql("telegram", empty)
+    sql_on, params_on = _audience_sql("telegram", picked)
+    assert "event_ids" not in params_off
+    assert "%(event_ids)s" not in sql_off
+    assert params_on["event_ids"] == [16038]
+    assert "b.event_id = ANY(%(event_ids)s)" in sql_on
+    from pathlib import Path
+
+    tab_src = Path("bot/admin/mailing_tab.py").read_text(encoding="utf-8")
+    app_src = Path("bot/admin/app.py").read_text(encoding="utf-8")
+    mailing_src = Path("bot/db/mailing.py").read_text(encoding="utf-8")
+    assert 'name="event_ids"' in tab_src
+    assert "list_mailing_filter_events" in mailing_src
+    assert '"event_ids"' in app_src
+    fn_src = mailing_src.split("def list_mailing_filter_events", 1)[1].split(
+        "def mailing_residents_event_date_iso", 1
+    )[0]
+    assert '("active", upcoming)' in fn_src
+    assert '("past", past)' in fn_src
+    assert "is_elka_rehearsal_slot" not in fn_src
+    assert "ELKA_REHEARSAL_DATE_ISO" not in fn_src
+    assert 'id="mail-event-search"' in tab_src
+    print("mailing filter event ids: OK")
+
+
 def test_mailing_edit_scheduled_content():
     from datetime import timedelta
     from pathlib import Path
@@ -1682,6 +1742,7 @@ async def main():
     test_mailing_schedule_and_templates()
     test_mailing_exclude_queued()
     test_mailing_exclude_elka_rehearsal()
+    test_mailing_filter_event_ids()
     test_mailing_edit_scheduled_content()
     test_mailing_real_remaining_time()
     test_mailing_best_show_fill()

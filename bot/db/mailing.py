@@ -414,6 +414,92 @@ def list_mailing_residents_shows() -> list[dict]:
     return out
 
 
+_MAILING_FILTER_FORMAT_LABELS = {
+    "proverka": "проверка",
+    "residents": "резиденты",
+    "elka": "ёлка",
+    "best": "BEST",
+    "hitloto": "хитлото",
+}
+
+
+def _parse_event_ids(raw) -> list[int]:
+    if raw in (None, "", [], ()):
+        return []
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        raw = [raw]
+    elif isinstance(raw, str):
+        raw = [part.strip() for part in raw.replace(";", ",").split(",") if part.strip()]
+    ids: list[int] = []
+    for item in raw or []:
+        try:
+            value = int(item)
+        except (TypeError, ValueError):
+            continue
+        if value > 0:
+            ids.append(value)
+    return list(dict.fromkeys(ids))[:200]
+
+
+def list_mailing_filter_events() -> list[dict]:
+    """Шоу афиши (будущие и прошедшие) — слать тем, у кого бронь на выбранные слоты."""
+    try:
+        from bot.db.events_admin import AFISHA_FORMATS, list_events_for_admin
+    except Exception:
+        logger.exception("list_mailing_filter_events imports failed")
+        return []
+    upcoming: list[dict] = []
+    past: list[dict] = []
+    for fmt in AFISHA_FORMATS:
+        try:
+            grouped = list_events_for_admin(fmt) or {}
+        except Exception:
+            logger.exception("list_mailing_filter_events failed for %s", fmt)
+            continue
+        fmt_label = _MAILING_FILTER_FORMAT_LABELS.get(fmt, fmt)
+        for bucket, dest in (("active", upcoming), ("past", past)):
+            for ev in grouped.get(bucket) or []:
+                event_id = str(ev.get("id") or "").strip()
+                if not event_id:
+                    continue
+                date_display = str(ev.get("date_display") or "").strip()
+                time = str(ev.get("time") or "").strip()
+                loc = str(ev.get("location") or "").strip()
+                status = "past" if bucket == "past" else "active"
+                extra = "прошло" if status == "past" else ""
+                label = " · ".join(
+                    part
+                    for part in (date_display, time, loc, fmt_label, extra)
+                    if part
+                ) or event_id
+                dest.append(
+                    {
+                        "id": event_id,
+                        "label": label,
+                        "date_iso": str(ev.get("date_iso") or ""),
+                        "time": time,
+                        "format": fmt,
+                        "status": status,
+                    }
+                )
+    upcoming.sort(
+        key=lambda item: (
+            item.get("date_iso") or "",
+            item.get("time") or "",
+            item.get("label") or "",
+        )
+    )
+    past.sort(
+        key=lambda item: (
+            item.get("date_iso") or "",
+            item.get("time") or "",
+            item.get("label") or "",
+        ),
+        reverse=True,
+    )
+    return upcoming + past
+
+
 def mailing_residents_event_date_iso(event_id: str | int | None) -> str | None:
     wanted = str(event_id or "").strip()
     if not wanted:
@@ -1045,11 +1131,17 @@ def normalize_filters(raw: dict | None) -> dict[str, Any]:
         date_to = date_from
     elif date_to and not date_from:
         date_from = date_to
+    event_ids = _parse_event_ids(data.get("event_ids") or data.get("event_id"))
+    # Дата, шоу и статус пересекаются (AND). Несколько статусов — любой из них (OR).
+    # Шоу без статуса: бронь и билет, чтобы случайно не задеть отмены.
+    if event_ids and not statuses:
+        statuses = ["booked", "confirmed"]
     return {
         "booking_statuses": statuses,
         "date_mode": "event",
         "date_from": date_from,
         "date_to": date_to,
+        "event_ids": event_ids,
         "has_phone": bool(data.get("has_phone")),
         "exclude_blocked": bool(data.get("exclude_blocked", True)),
         "exclude_today_bookings": bool(data.get("exclude_today_bookings")),
@@ -1101,7 +1193,8 @@ def _audience_sql(channel: str, filters: dict) -> tuple[str, dict]:
     statuses = list(filters.get("booking_statuses") or [])
     date_from = filters.get("date_from") or filters.get("booking_date_from")
     date_to = filters.get("date_to") or filters.get("booking_date_to")
-    if statuses or date_from or date_to:
+    event_ids = list(filters.get("event_ids") or [])
+    if statuses or date_from or date_to or event_ids:
         booking_where = [
             "b.user_id = u.id",
             # Розыгрыш никогда не входит в аудиторию по статусу/дате брони.
@@ -1110,6 +1203,9 @@ def _audience_sql(channel: str, filters: dict) -> tuple[str, dict]:
         if statuses:
             params["booking_statuses"] = list(statuses)
             booking_where.append("b.status = ANY(%(booking_statuses)s)")
+        if event_ids:
+            params["event_ids"] = [int(x) for x in event_ids]
+            booking_where.append("b.event_id = ANY(%(event_ids)s)")
         use_event_dates = bool(date_from or date_to)
         if date_from:
             params["date_from"] = str(date_from)

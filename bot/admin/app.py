@@ -6236,11 +6236,27 @@ def _mailing_filters_from_form(form) -> dict:
     # type=date шлёт YYYY-MM-DD; если вдруг дд.мм.гггг — нормализуем.
     date_from = _date_to_input(date_from) or date_from
     date_to = _date_to_input(date_to) or date_to
+    event_ids: list[str] = []
+    try:
+        if hasattr(form, "getall"):
+            raw_events = form.getall("event_ids")
+        else:
+            one = form.get("event_ids")
+            raw_events = [] if one is None else [one]
+        for item in raw_events or []:
+            if item is None or hasattr(item, "file"):
+                continue
+            text = str(item).strip()
+            if text.isdigit():
+                event_ids.append(text)
+    except Exception:
+        event_ids = []
     return {
         "booking_statuses": statuses,
         "date_mode": "event",
         "date_from": date_from,
         "date_to": date_to,
+        "event_ids": event_ids,
         "has_phone": _form_text(form, "has_phone") in {"1", "on", "true", "yes"},
         "exclude_blocked": _form_text(form, "exclude_blocked") in {"1", "on", "true", "yes"},
         "exclude_today_bookings": _form_text(form, "exclude_today_bookings")

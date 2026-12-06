@@ -15,6 +15,7 @@ from bot.db.mailing import (
     is_campaign_scheduled,
     list_campaigns,
     list_mailing_best_shows,
+    list_mailing_filter_events,
     list_mailing_residents_shows,
     list_mailing_templates,
     remainder_after_limit,
@@ -697,6 +698,10 @@ def render_mailing_tab(
     except Exception:
         residents_shows = []
     try:
+        filter_events = list_mailing_filter_events()
+    except Exception:
+        filter_events = []
+    try:
         test_defaults = get_mailing_test_defaults()
     except Exception:
         test_defaults = {}
@@ -750,6 +755,33 @@ def render_mailing_tab(
         residents_opts.append(
             f'<option value="{_h(sid)}"{selected} data-date="{_h(item.get("date_iso"))}">{_h(item.get("label"))}</option>'
         )
+    event_filter_opts = []
+    for item in filter_events:
+        sid = str(item.get("id") or "")
+        if not sid:
+            continue
+        date_iso = _h(item.get("date_iso") or "")
+        search = _h(
+            " ".join(
+                str(part or "")
+                for part in (
+                    item.get("label"),
+                    item.get("date_iso"),
+                    item.get("format"),
+                    item.get("time"),
+                )
+            )
+        )
+        event_filter_opts.append(
+            f'<label data-date="{date_iso}" data-search="{search}">'
+            f'<input type="checkbox" name="event_ids" value="{_h(sid)}"> '
+            f'{_h(item.get("label"))}</label>'
+        )
+    event_filter_html = (
+        f'<div class="mailing-event-list">{"".join(event_filter_opts)}</div>'
+        if event_filter_opts
+        else '<p class="muted" style="margin:8px 0 0">В афише нет шоу для фильтра.</p>'
+    )
 
     form = f"""
 <section class="card mailing-compose">
@@ -880,7 +912,7 @@ def render_mailing_tab(
       <summary><strong>Фильтры аудитории</strong>
         <span class="details-action"><span class="closed-label">Развернуть</span>
         <span class="open-label">Свернуть</span></span></summary>
-      <p class="muted">Нужны редко: статус брони, дата шоу, телефон, «не слать у кого сегодня шоу».</p>
+      <p class="muted">Статус, дата и мероприятие пересекаются: можно выбрать день, конкретное шоу и статус (активная бронь, отмена и т.д.). Несколько статусов — любой из них.</p>
       <fieldset class="mailing-row">
         <legend>Фильтры аудитории</legend>
         <label><input type="checkbox" name="exclude_blocked" value="1" checked> Исключить заблокировавших бота (TG и VK)</label>
@@ -889,7 +921,7 @@ def render_mailing_tab(
       </fieldset>
       <fieldset class="mailing-row">
         <legend>Статус брони</legend>
-        <p class="muted" style="margin:0 0 8px">Если ничего не выбрано — вся база канала (без фильтра по броням). Брони <b>розыгрыша</b> в эти статусы не входят.</p>
+        <p class="muted" style="margin:0 0 8px">Сочетается с датой и мероприятием ниже. Несколько галочек — «или» (например активная бронь или отмена). Если статус не выбран и шоу не отмечено — вся база канала. Брони <b>розыгрыша</b> сюда не входят.</p>
         <label><input type="checkbox" name="booking_statuses" value="active"> Активная (бронь или билет)</label>
         <label><input type="checkbox" name="booking_statuses" value="booked"> Только бронь без билета</label>
         <label><input type="checkbox" name="booking_statuses" value="confirmed"> Только подтверждённый билет</label>
@@ -897,8 +929,8 @@ def render_mailing_tab(
         <label><input type="checkbox" name="booking_statuses" value="annulled"> Аннулировано</label>
       </fieldset>
       <fieldset class="mailing-row">
-        <legend>Дата шоу для статуса выше</legend>
-        <p class="muted" style="margin:0 0 8px">Выберите дату или диапазон дат (день мероприятия в афише). Одна дата = только этот день.</p>
+        <legend>Дата шоу</legend>
+        <p class="muted" style="margin:0 0 8px">День или диапазон из афиши. Сочетается со статусом и выбранным мероприятием. Одна дата = только этот день. Список шоу ниже сузится до этих дат.</p>
         <div class="mailing-grid mailing-grid-2">
           <label>Дата
             <input type="date" name="date_from">
@@ -907,6 +939,13 @@ def render_mailing_tab(
             <input type="date" name="date_to">
           </label>
         </div>
+      </fieldset>
+      <fieldset class="mailing-row">
+        <legend>Мероприятие</legend>
+        <p class="muted" style="margin:0 0 8px">Любая дата из афиши — будущие и прошедшие. Отметьте слоты: письмо уйдёт тем, у кого бронь на эти шоу <b>и</b> выбранный статус (активная бронь, только бронь, билет, отмена, аннулировано). Пример: 07.12 + это шоу + «Отмена». Если статус не отмечен — бронь и билет, без отмен. Если в один день несколько мероприятий, одной даты мало. Если шлёте в день этого шоу — снимите «не слать у кого сегодня шоу».</p>
+        <input type="search" id="mail-event-search" class="mailing-event-search" placeholder="Поиск: дата, площадка, формат" autocomplete="off">
+        {event_filter_html}
+        <p class="muted" id="mail-event-empty" style="display:none;margin:8px 0 0">Нет шоу по дате или поиску. Смените даты выше или очистите поиск.</p>
       </fieldset>
     </details>
     <div class="mailing-preview" id="mail-preview">
@@ -1452,6 +1491,39 @@ var MAIL_RESIDENTS_LAST_DATE = """
   });
   syncSendWhen();
 
+  function filterMailingEvents(){
+    var list = form.querySelector('.mailing-event-list');
+    if (!list) return;
+    var fromEl = form.querySelector('[name="date_from"]');
+    var toEl = form.querySelector('[name="date_to"]');
+    var from = (fromEl && fromEl.value) || '';
+    var to = (toEl && toEl.value) || '';
+    if (from && !to) to = from;
+    if (to && !from) from = to;
+    var qEl = document.getElementById('mail-event-search');
+    var q = ((qEl && qEl.value) || '').toLowerCase().trim();
+    var shown = 0;
+    list.querySelectorAll('label').forEach(function(lab){
+      var date = lab.getAttribute('data-date') || '';
+      var hay = (lab.getAttribute('data-search') || lab.textContent || '').toLowerCase();
+      var ok = true;
+      if (from && date && date < from) ok = false;
+      if (to && date && date > to) ok = false;
+      if (q && hay.indexOf(q) < 0) ok = false;
+      lab.style.display = ok ? '' : 'none';
+      if (ok) shown += 1;
+    });
+    var empty = document.getElementById('mail-event-empty');
+    if (empty) empty.style.display = shown ? 'none' : '';
+  }
+  ['date_from', 'date_to'].forEach(function(name){
+    var el = form.querySelector('[name="'+name+'"]');
+    if (el) el.addEventListener('change', filterMailingEvents);
+  });
+  var eventSearch = document.getElementById('mail-event-search');
+  if (eventSearch) eventSearch.addEventListener('input', filterMailingEvents);
+  filterMailingEvents();
+
   var resetBtn = document.getElementById('mail-reset-filters-btn');
   if (resetBtn) {
     resetBtn.addEventListener('click', function(){
@@ -1467,6 +1539,10 @@ var MAIL_RESIDENTS_LAST_DATE = """
       if (ex) ex.value = '0';
       form.querySelectorAll('input[name="exclude_queued"]').forEach(function(el){ el.checked = false; });
       form.querySelectorAll('input[name="exclude_elka_rehearsal"]').forEach(function(el){ el.checked = false; });
+      form.querySelectorAll('input[name="event_ids"]').forEach(function(el){ el.checked = false; });
+      var eventSearch = document.getElementById('mail-event-search');
+      if (eventSearch) eventSearch.value = '';
+      filterMailingEvents();
       var both = form.querySelector('input[name="channel"][value="both"]');
       if (both) both.checked = true;
       box.innerHTML = '<span class="muted">Фильтры сброшены. Нажмите «Посчитать аудиторию».</span>';
@@ -1534,6 +1610,7 @@ var MAIL_RESIDENTS_LAST_DATE = """
           (f.exclude_queued ? ' · без очереди других рассылок' : '') +
           (f.exclude_today_bookings ? ' · без сегодняшних шоу' : '') +
           (f.exclude_elka_rehearsal ? ' · без ёлки 07.12' : '') +
+          ((f.event_ids && f.event_ids.length) ? (' · шоу ' + f.event_ids.length) : '') +
           '</span>' + hint;
         box.innerHTML = html;
         box.dataset.previewHtml = html;
@@ -1787,6 +1864,18 @@ var MAIL_RESIDENTS_LAST_DATE = """
   }
   .mailing-row legend { padding:0 6px; font-weight:800; color:var(--mail-ink); }
   .mailing-row label { display:inline-flex; gap:6px; align-items:center; margin:4px 14px 4px 0; font-weight:600; color:#355944; }
+  .mailing-event-search {
+    display:block; width:100%; margin:8px 0 6px; box-sizing:border-box;
+  }
+  .mailing-event-list {
+    display:flex; flex-direction:column; gap:2px; max-height:280px; overflow:auto;
+    margin-top:4px; padding:8px 10px; background:#fff; border:1px solid var(--mail-line);
+    border-radius:12px;
+  }
+  .mailing-event-list label {
+    display:flex !important; align-items:flex-start; gap:8px;
+    margin:2px 0 !important; line-height:1.35;
+  }
   .mailing-preview {
     margin:14px 0; padding:14px 16px; background:var(--mail-mint);
     border-radius:16px; border:1px solid #cfe8d6; color:#355944;
