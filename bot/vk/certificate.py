@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from bot.db.cert_store import get_draft
+from bot.db.cert_store import CERT_FORMAT, SHOW_FORMATS, get_draft
 from bot.services.cert_codes import (
     looks_like_certificate_start,
     looks_like_electronic_start,
@@ -14,7 +14,6 @@ from bot.services.cert_codes import (
 from bot.services.cert_flow import (
     ask_dates,
     ask_events,
-    ask_format,
     ask_phone_manual,
     begin,
     begin_transfer,
@@ -32,7 +31,7 @@ from bot.services.cert_flow import (
 from bot.services.cert_electronic_image import render_electronic_certificate
 from bot.services.cert_texts import (
     ELECTRONIC_CERT_SCREEN,
-    ELECTRONIC_FORMAT_TEXT,
+    ELECTRONIC_DEMO_TEXT,
     NUMBER_HINT_SCREEN,
     photo_ask_text,
 )
@@ -49,7 +48,7 @@ def _keyboard(step: dict) -> str | None:
         return None
     layout = step.get("layout")
     if layout == "dates" and len(buttons) > 9:
-        buttons = buttons[:8] + buttons[-1:]
+        buttons = buttons[:9]
     kb = VKKeyboardBuilder(inline=True)
     for label, data in buttons:
         kind, _, rest = data.partition(":")
@@ -66,11 +65,10 @@ def _keyboard(step: dict) -> str | None:
             payload["id"] = int(rest)
         kb.button(label[:40], payload)
     if layout == "dates" and len(buttons) > 1:
-        n = len(buttons) - 1
+        n = len(buttons)
         widths = [2] * (n // 2)
         if n % 2:
             widths.append(1)
-        widths.append(1)
         kb.adjust(*widths)
     else:
         kb.adjust(1)
@@ -109,7 +107,7 @@ async def _send(client, peer_id: int, step: dict) -> None:
                 )
                 await client.send_message(
                     peer_id,
-                    text,
+                    format_vk_text(ELECTRONIC_DEMO_TEXT),
                     attachment=attachment,
                 )
             except Exception:
@@ -117,7 +115,7 @@ async def _send(client, peer_id: int, step: dict) -> None:
             if step.get("buttons"):
                 await client.send_message(
                     peer_id,
-                    format_vk_text(ELECTRONIC_FORMAT_TEXT),
+                    text,
                     keyboard=keyboard,
                 )
                 return
@@ -240,7 +238,9 @@ async def _on_command(client, peer_id: int, vk_id: int, cmd: str, payload: dict)
             await client.send_message(peer_id, "Начни сертификат по ссылке со страницы ещё раз.")
             return
         fmt = str(payload.get("fmt") or "")
-        step = await ask_format() if fmt == "back" else await ask_dates(session, fmt)
+        if fmt not in SHOW_FORMATS:
+            fmt = CERT_FORMAT
+        step = await ask_dates(session, fmt)
         await _send(client, peer_id, step)
         return
     if cmd == "cert_day":

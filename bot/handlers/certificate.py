@@ -13,12 +13,11 @@ from aiogram.types import BufferedInputFile, CallbackQuery, FSInputFile, Keyboar
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from bot.config import MODERATION_CHAT_ID, bot
-from bot.db.cert_store import get_draft
+from bot.db.cert_store import CERT_FORMAT, SHOW_FORMATS, get_draft
 from bot.services.cert_codes import looks_like_certificate_start, normalize_certificate_code
 from bot.services.cert_flow import (
     ask_dates,
     ask_events,
-    ask_format,
     ask_phone_manual,
     begin,
     begin_transfer,
@@ -39,7 +38,7 @@ from bot.services.cert_electronic_image import render_electronic_certificate
 from bot.services.cert_texts import (
     APPROVED_TEXT,
     ELECTRONIC_CERT_SCREEN,
-    ELECTRONIC_FORMAT_TEXT,
+    ELECTRONIC_DEMO_TEXT,
     NUMBER_HINT_SCREEN,
     REJECT_TEXT,
     photo_ask_text,
@@ -88,11 +87,10 @@ def _markup(step: dict, *, chat_id: int | None = None):
         kb.button(text=label, callback_data=data)
     layout = step.get("layout")
     if layout == "dates" and len(buttons) > 1:
-        n = len(buttons) - 1
+        n = len(buttons)
         widths = [2] * (n // 2)
         if n % 2:
             widths.append(1)
-        widths.append(1)
         kb.adjust(*widths)
     else:
         kb.adjust(1)
@@ -150,18 +148,25 @@ async def _send_step(message: Message, step: dict):
             try:
                 await message.answer_photo(
                     photo=BufferedInputFile(blob, filename="certificate.jpg"),
-                    caption=text,
+                    caption=ELECTRONIC_DEMO_TEXT,
                     parse_mode=parse_mode,
                 )
             except Exception:
                 logger.exception("electronic certificate photo failed")
-            if step.get("buttons"):
-                return await message.answer(
-                    ELECTRONIC_FORMAT_TEXT,
-                    reply_markup=markup,
-                    parse_mode=parse_mode,
-                )
-            return None
+        if step.get("buttons"):
+            photo = _format_cover(str(step.get("event_format") or CERT_FORMAT))
+            if photo:
+                try:
+                    return await message.answer_photo(
+                        photo=photo,
+                        caption=text,
+                        reply_markup=markup,
+                        parse_mode=parse_mode,
+                    )
+                except Exception:
+                    logger.exception("certificate dates cover failed")
+            return await message.answer(text, reply_markup=markup, parse_mode=parse_mode)
+        return None
     if screen == "dates":
         photo = _format_cover(str(step.get("event_format") or ""))
         if photo:
@@ -373,10 +378,9 @@ async def on_format(call: CallbackQuery, state: FSMContext):
     session = await _draft_or_hint(call)
     if not session:
         return
-    if fmt == "back":
-        step = await ask_format()
-    else:
-        step = await ask_dates(session, fmt)
+    if fmt not in SHOW_FORMATS:
+        fmt = CERT_FORMAT
+    step = await ask_dates(session, fmt)
     await _show(call.message, state, step, extra_delete=(call.message.message_id,))
     await call.answer()
 

@@ -12,6 +12,7 @@ from typing import Any
 
 from bot.db.cert_store import (
     CERT_CAP,
+    CERT_FORMAT,
     SHOW_FORMATS,
     active_on_event,
     booking_context,
@@ -44,14 +45,11 @@ from bot.services.cert_texts import (
     ALREADY_BOOKED_TEXT,
     APPROVED_TEXT,
     BACK_DATE_BUTTON,
-    BACK_FORMAT_BUTTON,
     BOOK_BUTTON,
     CANCELLED_TEXT,
     CAP_TEXT,
     CONFIRM_TOO_EARLY_TEXT,
     EMPTY_DATES_TEXT,
-    FORMAT_ASK_TEXT,
-    FORMAT_BUTTONS,
     FORMAT_LABELS,
     JACKPOT_TEXT,
     MANUAL_USED_TEXT,
@@ -218,15 +216,11 @@ async def submit_number(session: dict[str, Any], raw: str) -> dict[str, Any]:
     if is_preview_code(code):
         return _step(PREVIEW_TEXT, expect="number")
     if is_electronic_demo_code(code):
-        update_session(session["id"], code=code, state="need_format")
-        fmt = await ask_format()
-        return _step(
-            ELECTRONIC_DEMO_TEXT,
-            expect="buttons",
-            buttons=fmt["buttons"],
-            screen=ELECTRONIC_CERT_SCREEN,
-            image_code=code,
-        )
+        update_session(session["id"], code=code, event_format=CERT_FORMAT, state="need_date")
+        dates = await ask_dates(session, CERT_FORMAT)
+        dates["screen"] = ELECTRONIC_CERT_SCREEN
+        dates["image_code"] = code
+        return dates
     known = normalize_certificate_code(session.get("code") or "")
     if known and code != known:
         return _step(MISMATCH_TEXT, expect="number")
@@ -397,8 +391,8 @@ async def save_phone(session: dict[str, Any], phone: str) -> dict[str, Any]:
     clean = normalize_phone(phone)
     if not clean:
         return _step(PHONE_ASK_TEXT, expect="phone")
-    update_session(session["id"], phone=clean, state="need_format")
-    return await ask_format()
+    update_session(session["id"], phone=clean, event_format=CERT_FORMAT, state="need_date")
+    return await ask_dates(session, CERT_FORMAT)
 
 
 async def use_saved_phone(session: dict[str, Any]) -> dict[str, Any]:
@@ -408,18 +402,13 @@ async def use_saved_phone(session: dict[str, Any]) -> dict[str, Any]:
     return await save_phone(session, saved)
 
 
-async def ask_format() -> dict[str, Any]:
-    buttons = [(label, f"cert_fmt:{fmt}") for label, fmt in FORMAT_BUTTONS]
-    return _step(FORMAT_ASK_TEXT, expect="buttons", buttons=buttons)
-
-
 def _date_button_label(day: str) -> str:
     return format_date(day)
 
 
-async def ask_dates(session: dict[str, Any], event_format: str) -> dict[str, Any]:
+async def ask_dates(session: dict[str, Any], event_format: str = CERT_FORMAT) -> dict[str, Any]:
     if event_format not in SHOW_FORMATS:
-        return await ask_format()
+        event_format = CERT_FORMAT
     events = await load_events(event_format)
     dates: list[str] = []
     for event in events:
@@ -428,10 +417,8 @@ async def ask_dates(session: dict[str, Any], event_format: str) -> dict[str, Any
             dates.append(day)
     update_session(session["id"], event_format=event_format, state="need_date")
     if not dates:
-        buttons = [(label, f"cert_fmt:{fmt}") for label, fmt in FORMAT_BUTTONS]
-        return _step(EMPTY_DATES_TEXT, expect="buttons", buttons=buttons)
+        return _step(EMPTY_DATES_TEXT)
     buttons = [(_date_button_label(day), f"cert_day:{event_format}:{day}") for day in dates[:20]]
-    buttons.append((BACK_FORMAT_BUTTON, "cert_fmt:back"))
     return _step(
         date_ask_text(event_format),
         expect="buttons",
@@ -477,8 +464,8 @@ async def ask_events(session: dict[str, Any], event_format: str, day: str) -> di
 async def show_event_card(session: dict[str, Any], event_id: int) -> dict[str, Any]:
     event = await get_event_by_id(int(event_id))
     if not event or event.get("format") not in SHOW_FORMATS:
-        return await ask_format()
-    fmt = event.get("format") or session.get("event_format") or ""
+        return await ask_dates(session, CERT_FORMAT)
+    fmt = event.get("format") or session.get("event_format") or CERT_FORMAT
     update_session(session["id"], state="need_event", event_format=fmt)
     return _step(
         event_card_caption(event, fmt=fmt),
@@ -506,10 +493,10 @@ def _event_iso(date_str: str, time_str: str) -> tuple[str, str]:
 async def reserve_event(session: dict[str, Any], event_id: int) -> dict[str, Any]:
     event = await get_event_by_id(int(event_id))
     if not event or event.get("format") not in SHOW_FORMATS:
-        return await ask_format()
+        return await ask_dates(session, CERT_FORMAT)
     if session.get("state") not in {"need_event", "need_date", "need_format", "booked"}:
         if not session.get("replace_booking_id"):
-            return _step("Сначала выбери формат и дату.")
+            return _step("Сначала выбери дату.")
     existing = active_on_event(
         event_id=int(event_id),
         telegram_id=session.get("telegram_id"),
@@ -729,8 +716,17 @@ async def cancel_booking(booking_id: int, *, telegram_id: int | None = None, vk_
     except (RegistryRefusal, RegistryNotConfigured) as exc:
         return _step(_guest_error(exc) if not isinstance(exc, RegistryNotConfigured) else UNAVAILABLE_TEXT)
     update_booking_status(booking_id, "cancelled")
-    update_session(session["id"], state="need_format", booking_id=None, booking_ref=None, registry_confirmed=False)
-    return _step(CANCELLED_TEXT + "\n\n" + FORMAT_ASK_TEXT, expect="buttons", buttons=(await ask_format())["buttons"])
+    update_session(
+        session["id"],
+        state="need_date",
+        event_format=CERT_FORMAT,
+        booking_id=None,
+        booking_ref=None,
+        registry_confirmed=False,
+    )
+    step = await ask_dates(session, CERT_FORMAT)
+    step["text"] = CANCELLED_TEXT + "\n\n" + step["text"]
+    return step
 
 
 async def begin_transfer(booking_id: int, *, telegram_id: int | None = None, vk_id: int | None = None) -> dict[str, Any]:
@@ -740,8 +736,13 @@ async def begin_transfer(booking_id: int, *, telegram_id: int | None = None, vk_
         return _step("Бронь не найдена.")
     if booking["status"] != "booked" or session.get("registry_confirmed"):
         return _step("После подтверждения дату уже не перенести.")
-    update_session(session["id"], replace_booking_id=int(booking_id), state="need_format")
-    step = await ask_format()
+    update_session(
+        session["id"],
+        replace_booking_id=int(booking_id),
+        event_format=CERT_FORMAT,
+        state="need_date",
+    )
+    step = await ask_dates(session, CERT_FORMAT)
     step["text"] = TRANSFER_TEXT + "\n\n" + step["text"]
     return step
 
@@ -760,7 +761,7 @@ async def expire_booking(booking_id: int) -> str:
     payload = _booking_payload(session, booking_id)
     try:
         if _skip_site_registry(session):
-            update_session(session["id"], state="need_format", booking_id=None, booking_ref=None)
+            update_session(session["id"], state="need_date", booking_id=None, booking_ref=None)
             return "ok"
         await registry.expire(payload)
     except RegistryRefusal as exc:
@@ -771,7 +772,7 @@ async def expire_booking(booking_id: int) -> str:
     except (RegistryTemporary, RegistryNotConfigured):
         logger.warning("certificate expire temporary booking_id=%s", booking_id)
         return "retry"
-    update_session(session["id"], state="need_format", booking_id=None, booking_ref=None)
+    update_session(session["id"], state="need_date", booking_id=None, booking_ref=None)
     return "ok"
 
 
@@ -798,7 +799,7 @@ async def release_unconfirmed(booking_id: int) -> str:
         if _skip_site_registry(session):
             update_session(
                 session["id"],
-                state="need_format",
+                state="need_date",
                 booking_id=None,
                 booking_ref=None,
                 registry_confirmed=False,
@@ -809,7 +810,7 @@ async def release_unconfirmed(booking_id: int) -> str:
         if exc.code in _EXPIRE_OK:
             update_session(
                 session["id"],
-                state="need_format",
+                state="need_date",
                 booking_id=None,
                 booking_ref=None,
                 registry_confirmed=False,
@@ -822,7 +823,7 @@ async def release_unconfirmed(booking_id: int) -> str:
         return "retry"
     update_session(
         session["id"],
-        state="need_format",
+        state="need_date",
         booking_id=None,
         booking_ref=None,
         registry_confirmed=False,

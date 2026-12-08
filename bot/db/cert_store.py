@@ -9,7 +9,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from bot.config import BOOKINGS_SOURCE, DATABASE_URL
-from bot.utils.show_formats import BEST, CERTIFICATE, ELKA, HITLOTO
+from bot.utils.show_formats import BEST, CERTIFICATE
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,8 @@ DRAFT_STATES = (
     "need_date",
     "need_event",
 )
-SHOW_FORMATS = (HITLOTO, BEST, ELKA)
+SHOW_FORMATS = (BEST,)
+CERT_FORMAT = BEST
 CERT_CAP = 2
 
 

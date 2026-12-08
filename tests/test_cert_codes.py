@@ -187,25 +187,34 @@ class CertificateCodeTests(unittest.TestCase):
         hint = _number_step(NUMBER_NOT_FOUND_TEXT)
         self.assertEqual(hint["screen"], "cert_number_hint")
         self.assertTrue(number_hint_photo_path())
-        from unittest.mock import patch
+        from unittest.mock import AsyncMock, patch
 
+        from bot.db.cert_store import CERT_FORMAT, SHOW_FORMATS
         from bot.services.cert_electronic_image import render_electronic_certificate
-        from bot.services.cert_flow import _skip_site_registry, submit_number
-        from bot.services.cert_texts import ELECTRONIC_CERT_SCREEN, ELECTRONIC_FORMAT_TEXT
+        from bot.services.cert_flow import _skip_site_registry, ask_dates, submit_number
+        from bot.services.cert_texts import BACK_FORMAT_BUTTON, ELECTRONIC_CERT_SCREEN
 
         blob = render_electronic_certificate("E-001")
         self.assertTrue(blob and blob.startswith(b"\xff\xd8"))
         import asyncio
 
+        self.assertEqual(SHOW_FORMATS, (CERT_FORMAT,))
         self.assertTrue(_skip_site_registry({"code": "E-001"}))
         self.assertFalse(_skip_site_registry({"code": "0016"}))
-        with patch("bot.services.cert_flow.update_session"):
+        events = [{"date": "20.12.2026", "format": "best", "id": 1, "time": "20:00"}]
+        with (
+            patch("bot.services.cert_flow.update_session"),
+            patch("bot.services.cert_flow.load_events", AsyncMock(return_value=events)),
+        ):
             demo = asyncio.run(submit_number({"id": 1, "code": ""}, "E-001"))
+            dates = asyncio.run(ask_dates({"id": 1}, "best"))
         self.assertEqual(demo["screen"], ELECTRONIC_CERT_SCREEN)
         self.assertEqual(demo["expect"], "buttons")
         self.assertEqual(demo["image_code"], "E-001")
-        self.assertTrue(any(data.startswith("cert_fmt:") for _, data in demo["buttons"]))
-        self.assertIn("формат брони", ELECTRONIC_FORMAT_TEXT)
+        self.assertTrue(any(data.startswith("cert_day:best:") for _, data in demo["buttons"]))
+        self.assertFalse(any(label == BACK_FORMAT_BUTTON for label, _ in demo["buttons"]))
+        self.assertFalse(any(label == BACK_FORMAT_BUTTON for label, _ in dates["buttons"]))
+        self.assertIn("BEST", dates["text"])
 
     def test_my_bookings_confirm_only_in_ticket_window(self):
         import os
