@@ -223,6 +223,28 @@ def test_mailing_schedule_and_templates():
     print("mailing schedule and templates: OK")
 
 
+def test_mailing_skip_users():
+    from bot.db.mailing import (
+        MAIL_SKIP_USER_IDS,
+        MAIL_SKIP_USERNAMES,
+        _audience_sql,
+        normalize_filters,
+    )
+
+    names = {n.lower() for n in MAIL_SKIP_USERNAMES}
+    assert "jannajazz" in names
+    assert "povarrrehka" in names
+    assert "becccka" in names
+    assert "aleskoz" in names
+    for uid in (15119, 17400, 20471, 61977):
+        assert uid in MAIL_SKIP_USER_IDS
+    sql, params = _audience_sql("telegram", normalize_filters({}))
+    assert "skip_user_ids" in params
+    assert "NOT (u.id = ANY(%(skip_user_ids)s))" in sql
+    assert set(MAIL_SKIP_USER_IDS) <= set(params["skip_user_ids"])
+    print("mailing skip users: OK")
+
+
 def test_mailing_exclude_queued():
     from bot.db.mailing import _audience_sql, normalize_filters
 
@@ -1740,6 +1762,7 @@ async def main():
     test_callback_parsing()
     test_mailing_booking_button_fields()
     test_mailing_schedule_and_templates()
+    test_mailing_skip_users()
     test_mailing_exclude_queued()
     test_mailing_exclude_elka_rehearsal()
     test_mailing_filter_event_ids()

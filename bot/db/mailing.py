@@ -28,7 +28,16 @@ BOOKING_STATUSES = ("booked", "confirmed", "cancelled", "annulled")
 CHANNELS = ("telegram", "vkontakte", "both")
 CAMPAIGN_STATUSES = ("draft", "queued", "running", "paused", "done", "cancelled")
 # Не слать служебные аккаунты в массовых рассылках.
-MAIL_SKIP_USERNAMES = ("nastya_stand_up", "ccoverr")
+MAIL_SKIP_USERNAMES = (
+    "nastya_stand_up",
+    "ccoverr",
+    "jannajazz",
+    "povarrrehka",
+    "becccka",
+    "aleskoz",
+)
+# Постоянный skip, в том числе VK без username (jannajazz) и Натали по найденному user_id.
+MAIL_SKIP_USER_IDS = (15119, 17400, 20471, 61977)
 # Тестовые получатели в админке (Ирина TG / VK).
 MAILING_TEST_USER_IDS = {"telegram": 243, "vkontakte": 20622}
 MAILING_PHOTO_MAX = 3
@@ -1171,10 +1180,12 @@ def _audience_sql(channel: str, filters: dict) -> tuple[str, dict]:
     params: dict[str, Any] = {
         "msg_channel": channel,
         "skip_usernames": list(MAIL_SKIP_USERNAMES),
+        "skip_user_ids": list(MAIL_SKIP_USER_IDS),
     }
     where = [
         "TRUE",
         "NOT (LOWER(BTRIM(COALESCE(u.username, ''))) = ANY(%(skip_usernames)s))",
+        "NOT (u.id = ANY(%(skip_user_ids)s))",
     ]
     if channel == "telegram":
         where.append("u.telegram_id IS NOT NULL")
@@ -1615,10 +1626,18 @@ def remainder_after_limit(limited_id: int) -> dict:
                       SELECT 1
                       FROM users xu
                       WHERE xu.id = r.user_id
-                        AND LOWER(BTRIM(COALESCE(xu.username, ''))) = ANY(%(skip_usernames)s)
+                        AND (
+                          LOWER(BTRIM(COALESCE(xu.username, ''))) = ANY(%(skip_usernames)s)
+                          OR xu.id = ANY(%(skip_user_ids)s)
+                        )
                   )
                 """,
-                {"full_id": int(full["id"]), "limited_id": int(limited_id), "skip_usernames": list(MAIL_SKIP_USERNAMES)},
+                {
+                    "full_id": int(full["id"]),
+                    "limited_id": int(limited_id),
+                    "skip_usernames": list(MAIL_SKIP_USERNAMES),
+                    "skip_user_ids": list(MAIL_SKIP_USER_IDS),
+                },
             )
             count = int(cur.fetchone()["n"] or 0)
     return {
@@ -1712,7 +1731,10 @@ def create_remainder_campaign(limited_id: int, *, created_by: str = "owner") -> 
                       SELECT 1
                       FROM users xu
                       WHERE xu.id = r.user_id
-                        AND LOWER(BTRIM(COALESCE(xu.username, ''))) = ANY(%(skip_usernames)s)
+                        AND (
+                          LOWER(BTRIM(COALESCE(xu.username, ''))) = ANY(%(skip_usernames)s)
+                          OR xu.id = ANY(%(skip_user_ids)s)
+                        )
                   )
                 ON CONFLICT (campaign_id, channel, peer_id) DO NOTHING
                 """,
@@ -1721,6 +1743,7 @@ def create_remainder_campaign(limited_id: int, *, created_by: str = "owner") -> 
                     "full_id": int(full_id),
                     "limited_id": int(limited_id),
                     "skip_usernames": list(MAIL_SKIP_USERNAMES),
+                    "skip_user_ids": list(MAIL_SKIP_USER_IDS),
                 },
             )
             cur.execute(
