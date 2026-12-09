@@ -12,7 +12,7 @@ from aiogram.enums import ChatMemberStatus
 from aiogram.types import CallbackQuery, ChatMemberUpdated, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from bot.config import CHANNEL_LINK, CHANNEL_USERNAME, bot
+from bot.config import CHANNEL_LINK, CHANNEL_USERNAME, ROZYGRYSH_SKIP_SUB_CHECK, bot
 from bot.db.crud import (
     clear_tg_offline_gift_pending,
     clear_tg_offline_gift_timer,
@@ -43,6 +43,24 @@ def _user_name(message_or_user) -> str:
     parts = [getattr(user, "first_name", None) or "", getattr(user, "last_name", None) or ""]
     name = " ".join(part for part in parts if part).strip()
     return name or (f"@{user.username}" if getattr(user, "username", None) else "")
+
+
+async def _is_channel_subscribed(telegram_id: int) -> bool:
+    """Реальная подписка на канал скринов. Username-исключения розыгрыша сюда не входят."""
+    if ROZYGRYSH_SKIP_SUB_CHECK:
+        logger.info("ROZYGRYSH_SKIP_SUB_CHECK=1 — skip hall channel check for %s", telegram_id)
+        return True
+    try:
+        member = await bot.get_chat_member(f"@{CHANNEL_USERNAME}", telegram_id)
+        return member.status in {
+            ChatMemberStatus.MEMBER,
+            ChatMemberStatus.ADMINISTRATOR,
+            ChatMemberStatus.CREATOR,
+            ChatMemberStatus.RESTRICTED,
+        }
+    except Exception:
+        logger.exception("Hall gift subscription check failed for %s", telegram_id)
+        return False
 
 
 def _username(message_or_user) -> str | None:
@@ -239,8 +257,6 @@ async def _join_event(
     username: str | None,
     remind: bool = False,
 ) -> None:
-    from bot.handlers.rozygrysh import _is_subscribed
-
     if not full_name or not username:
         try:
             chat = await bot.get_chat(telegram_id)
@@ -280,7 +296,7 @@ async def _join_event(
         return
     _ = how
     event_id = int(event["id"])
-    if await _is_subscribed(telegram_id, username=username):
+    if await _is_channel_subscribed(telegram_id):
         await _complete_entry(
             chat_id,
             telegram_id=telegram_id,
@@ -310,11 +326,9 @@ async def tgog_sub(call: CallbackQuery):
     parts = call.data.split(":")
     event_id = int(parts[1])
     attempts = int(parts[2]) if len(parts) > 2 else 0
-    from bot.handlers.rozygrysh import _is_subscribed
-
     telegram_id = int(call.from_user.id)
     username = _username(call)
-    if await _is_subscribed(telegram_id, username=username):
+    if await _is_channel_subscribed(telegram_id):
         await call.answer()
         try:
             await call.message.delete()
@@ -380,6 +394,22 @@ async def tgog_channel_member(event: ChatMemberUpdated):
                 user_id,
                 deleted,
             )
+            kb = InlineKeyboardBuilder()
+            kb.button(text="Подписаться на канал", url=CHANNEL_LINK)
+            kb.adjust(1)
+            try:
+                await bot.send_message(
+                    user_id,
+                    "🎁 Ты отписался от канала, поэтому тебя нет в списке участников.\n\n"
+                    "Чтобы снова участвовать — подпишись и заново нажми "
+                    "«Участвовать в розыгрыше».",
+                    reply_markup=kb.as_markup(),
+                )
+            except Exception as exc:
+                if not telegram_user_unreachable(exc):
+                    logger.exception(
+                        "Failed to tell TG hall gift leave telegram_id=%s", user_id
+                    )
         raise SkipHandler()
     if not (not was_in and is_in):
         raise SkipHandler()

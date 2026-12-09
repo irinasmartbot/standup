@@ -1310,6 +1310,10 @@ def test_tg_offline_gift_guest_flow():
     assert "задание ведущего" not in gift_src
     assert "CHANNEL_USERNAME" in gift_src
     assert "tgog_join" in gift_src
+    assert "_is_channel_subscribed" in gift_src
+    assert "from bot.handlers.rozygrysh import _is_subscribed" not in gift_src
+    assert "ROZYGRYSH_SKIP_SUB_USERNAMES" not in gift_src
+    assert "отписался от канала" in gift_src
     assert "tg_offline_gift_timer_loop" in main_src
     assert "tg_offline_gift_pending" in crud_src
     assert "telegram_id" in crud_src
