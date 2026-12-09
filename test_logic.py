@@ -1290,6 +1290,33 @@ def test_vk_chek_list_flow():
     print("vk chek_list flow: OK")
 
 
+def test_tg_offline_gift_guest_flow():
+    from pathlib import Path
+
+    from bot.handlers.tg_offline_gift import OFFLINE_GIFT_START_KEYS
+
+    assert "offline_gift" in OFFLINE_GIFT_START_KEYS
+    assert "gift" in OFFLINE_GIFT_START_KEYS
+
+    start_src = Path("bot/handlers/start.py").read_text(encoding="utf-8")
+    gift_src = Path("bot/handlers/tg_offline_gift.py").read_text(encoding="utf-8")
+    main_src = Path("main.py").read_text(encoding="utf-8")
+    crud_src = Path("bot/db/crud.py").read_text(encoding="utf-8")
+
+    assert 'payload_key in {"offline_gift", "gift", "podarok"}' in start_src
+    assert "send_guest_start" in start_src
+    assert "Ты не подписан" in gift_src
+    assert "Ты ещё не подписался" in gift_src
+    assert "задание ведущего" not in gift_src
+    assert "CHANNEL_USERNAME" in gift_src
+    assert "tgog_join" in gift_src
+    assert "tg_offline_gift_timer_loop" in main_src
+    assert "tg_offline_gift_pending" in crud_src
+    assert "telegram_id" in crud_src
+    assert "uniq_vk_offline_gift_tg" in crud_src
+    print("tg offline gift guest flow: OK")
+
+
 def test_vk_new_stata_all_flow():
     from pathlib import Path
 
@@ -1789,6 +1816,7 @@ async def main():
     test_offline_gift_stale_event_recovery()
     test_vk_raffle_vs_show_gift_routing()
     test_vk_chek_list_flow()
+    test_tg_offline_gift_guest_flow()
     test_vk_new_stata_all_flow()
     test_vk_start_menu_flow()
     test_vk_certificate_flow()

@@ -121,7 +121,7 @@ _CHECK_LIST_CMDS = frozenset({
     "og_dates_page",
 })
 CHECK_LIST_DATES_PAGE_SIZE = 8
-CHECK_LIST_DATES_TEXT = "🎁 <b>Чек-лист VK участников</b>\n\nВыберите дату:"
+CHECK_LIST_DATES_TEXT = "🎁 <b>Чек-лист участников</b>\n\nВыберите дату:"
 _BOOKING_REF_SOURCE_PREFIXES = (
     "standup_book_source_",
     "standup_book_src_",

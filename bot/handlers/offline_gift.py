@@ -84,9 +84,24 @@ def _date_has_multiple_shows(event_date: str) -> bool:
     return len(get_offline_gift_events_for_date(event_date)) > 1
 
 
+def _entry_line(idx: int, entry: dict) -> str:
+    name = escape(entry["full_name"] or "без имени")
+    suffix = " 🏆" if entry.get("is_winner") else ""
+    telegram_id = entry.get("telegram_id")
+    username = (entry.get("username") or "").lstrip("@")
+    if telegram_id:
+        if username:
+            return f'{idx}. TG <a href="https://t.me/{escape(username)}">{name}</a>{suffix}'
+        return f"{idx}. TG {name}{suffix}"
+    vk_id = entry.get("vk_id")
+    if vk_id:
+        return f'{idx}. VK <a href="https://vk.com/id{int(vk_id)}">{name}</a>{suffix}'
+    return f"{idx}. {name}{suffix}"
+
+
 def _entries_text(event: dict, entries: list[dict]) -> str:
     lines = [
-        "🎁 <b>VK чек-лист участников</b>",
+        "🎁 <b>Чек-лист участников</b>",
         "",
         f"<b>Дата:</b> {escape(event.get('date') or '')}",
         f"<b>Шоу:</b> {escape(_event_label(event))}",
@@ -101,10 +116,7 @@ def _entries_text(event: dict, entries: list[dict]) -> str:
         lines.append("Пока никого нет в списке.")
     else:
         for idx, entry in enumerate(entries, start=1):
-            name = escape(entry["full_name"])
-            vk_id = int(entry["vk_id"])
-            suffix = " 🏆" if entry.get("is_winner") else ""
-            lines.append(f"{idx}. <a href=\"https://vk.com/id{vk_id}\">{name}</a>{suffix}")
+            lines.append(_entry_line(idx, entry))
     return "\n".join(lines)
 
 
@@ -114,7 +126,7 @@ async def send_check_list_start(message: Message):
         await message.answer("Пока нет активных шоу в афише.")
         return
     await message.answer(
-        "🎁 <b>Чек-лист VK участников</b>\n\nВыберите дату:",
+        "🎁 <b>Чек-лист участников</b>\n\nВыберите дату:",
         reply_markup=_dates_keyboard(dates),
         parse_mode="HTML",
     )
@@ -172,7 +184,7 @@ async def _send_event_entries(call: CallbackQuery, event_id: int):
 async def og_dates(call: CallbackQuery):
     dates = get_offline_gift_dates()
     await call.message.edit_text(
-        "🎁 <b>Чек-лист VK участников</b>\n\nВыберите дату:",
+        "🎁 <b>Чек-лист участников</b>\n\nВыберите дату:",
         reply_markup=_dates_keyboard(dates),
         parse_mode="HTML",
     )

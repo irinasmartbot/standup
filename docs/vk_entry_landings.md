@@ -57,7 +57,13 @@ https://vk.ru/app54704296_-225298932#flow=certificate
 https://vk.ru/app54704296#flow=certificate
 ```
 
-Служебный чек-лист участников зального розыгрыша (как Telegram `?start=chek_list`): даты → шоу → список VK, выбор победителя. Кнопки в общем меню mini app нет.
+Гость Telegram, зальный розыгрыш (проверка подписки на канал скринов, прямые тексты, пуш если зашёл и завис). Не путать со статой:
+
+```text
+https://t.me/StandUp_Show_bot?start=offline_gift
+```
+
+Служебный чек-лист участников зального розыгрыша (как Telegram `?start=chek_list`): даты → шоу → общий список VK+TG, выбор победителя. Кнопки в общем меню mini app нет.
 
 ```text
 https://vk.ru/app54704296_-225298932#flow=chek_list

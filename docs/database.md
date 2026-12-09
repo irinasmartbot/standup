@@ -43,7 +43,7 @@
 | `hitloto` | Хит-лото | Нет |
 | `residents` | Резиденты стендап | Да |
 
-Подарок на шоу (`vk_offline_gift_*`, Telegram `?start=chek_list`, VK `#flow=chek_list` для статы / `#flow=offline_gift` для участия гостя): активные мероприятия форматов `proverka`, `best`, `hitloto`, `residents`.
+Подарок на шоу (`vk_offline_gift_entries` с `vk_id` или `telegram_id`, таймеры `vk_offline_gift_*` / `tg_offline_gift_*`): гость VK — `#flow=offline_gift`, гость Telegram — `?start=offline_gift` (проверка подписки на канал `CHANNEL_USERNAME`, тот же что у розыгрыша по скринам). Стата / выбор победителя — Telegram `?start=chek_list` и VK `#flow=chek_list`, общий список VK+TG. Форматы шоу: `proverka`, `best`, `hitloto`, `residents`.
 
 Стата менеджера (`?start=new_stata` / `new_stata_all`, VK `#flow=new_stata_all`): брони проверки и резидентов (`MANAGER_STATA_FORMATS`). `new_stata_all` показывает booked + confirmed.
 

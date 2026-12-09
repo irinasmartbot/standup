@@ -14,7 +14,7 @@ from bot.config import MODERATION_CHAT_ID, TECH_CHAT_ID, bot, dp
 from bot.db.models import init_db
 from bot.db.analytics import ensure_analytics_tables
 from bot.db.crud import ensure_help_tables, ensure_offline_gift_tables, ensure_raffle_tables
-from bot.handlers import start, formats, booking, residents, rozygrysh, offline_gift, manager_stata, certificate
+from bot.handlers import start, formats, booking, residents, rozygrysh, offline_gift, manager_stata, certificate, tg_offline_gift
 from bot.handlers import mailing_callbacks, fallback, tech_ops
 from bot.db.mailing import ensure_mailing_tables
 from bot.handlers.reminders import reminder_loop
@@ -123,6 +123,7 @@ async def main():
     dp.include_router(tech_ops.router)
     dp.include_router(manager_stata.router)
     dp.include_router(offline_gift.router)
+    dp.include_router(tg_offline_gift.router)
     dp.include_router(rozygrysh.router)
     dp.include_router(certificate.router)
     dp.include_router(formats.router)
@@ -133,6 +134,7 @@ async def main():
     dp.include_router(fallback.router)
     asyncio.create_task(reminder_loop())
     asyncio.create_task(raffle_reminder_loop())
+    asyncio.create_task(tg_offline_gift.tg_offline_gift_timer_loop())
     asyncio.create_task(certificate_reminder_loop())
     # Telegram Bad Gateway on initial getMe must not kill the process forever
     while True:

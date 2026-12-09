@@ -7,6 +7,18 @@ import psycopg
 from bot.config import BOOKINGS_SOURCE, DATABASE_URL, DB_PATH
 from bot.utils.show_formats import MY_BOOKINGS_FORMATS, OFFLINE_GIFT_EVENT_FORMATS
 
+# Имя в чек-листе подарка: своё, иначе TG/VK + id.
+_GIFT_ENTRY_NAME_SQL = """
+COALESCE(
+    NULLIF(TRIM(g.full_name), ''),
+    NULLIF(TRIM(u.name), ''),
+    CASE
+        WHEN g.telegram_id IS NOT NULL THEN 'TG ' || g.telegram_id::text
+        ELSE 'VK ' || COALESCE(g.vk_id::text, '?')
+    END
+)
+""".strip()
+
 
 BOOKING_SELECT_SQL = """
 SELECT
@@ -1855,6 +1867,51 @@ def ensure_offline_gift_tables():
                 ON vk_offline_gift_timers (due_at)
                 """
             )
+            cur.execute(
+                """
+                ALTER TABLE vk_offline_gift_entries
+                ALTER COLUMN vk_id DROP NOT NULL
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE vk_offline_gift_entries
+                ADD COLUMN IF NOT EXISTS telegram_id BIGINT
+                """
+            )
+            cur.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS uniq_vk_offline_gift_tg
+                ON vk_offline_gift_entries (event_id, telegram_id)
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS tg_offline_gift_pending (
+                    telegram_id BIGINT PRIMARY KEY,
+                    event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS tg_offline_gift_timers (
+                    telegram_id BIGINT PRIMARY KEY,
+                    kind TEXT NOT NULL
+                        CHECK (kind IN ('choose', 'sub_check')),
+                    event_id BIGINT REFERENCES events(id) ON DELETE CASCADE,
+                    due_at TIMESTAMPTZ NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_tg_offline_gift_timers_due
+                ON tg_offline_gift_timers (due_at)
+                """
+            )
         conn.commit()
 
 
@@ -1997,6 +2054,162 @@ def clear_offline_gift_pending(vk_id: int) -> None:
         conn.commit()
 
 
+def schedule_tg_offline_gift_timer(
+    *,
+    telegram_id: int,
+    kind: str,
+    delay_sec: float,
+    event_id: int | None = None,
+) -> None:
+    """Напоминание зального розыгрыша в Telegram: переживает рестарт бота."""
+    if not _use_postgres():
+        return
+    if kind not in {"choose", "sub_check"}:
+        raise ValueError(f"unknown tg offline gift timer kind: {kind}")
+    ensure_offline_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO tg_offline_gift_timers (
+                    telegram_id, kind, event_id, due_at, created_at
+                )
+                VALUES (
+                    %s, %s, %s,
+                    now() + (%s || ' seconds')::interval,
+                    now()
+                )
+                ON CONFLICT (telegram_id) DO UPDATE
+                SET kind = EXCLUDED.kind,
+                    event_id = EXCLUDED.event_id,
+                    due_at = EXCLUDED.due_at,
+                    created_at = now()
+                """,
+                (
+                    int(telegram_id),
+                    kind,
+                    int(event_id) if event_id is not None else None,
+                    str(float(delay_sec)),
+                ),
+            )
+        conn.commit()
+
+
+def clear_tg_offline_gift_timer(telegram_id: int) -> None:
+    if not _use_postgres():
+        return
+    ensure_offline_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM tg_offline_gift_timers WHERE telegram_id = %s",
+                (int(telegram_id),),
+            )
+        conn.commit()
+
+
+def pop_due_tg_offline_gift_timers(limit: int = 50) -> list[dict]:
+    if not _use_postgres():
+        return []
+    ensure_offline_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                DELETE FROM tg_offline_gift_timers t
+                WHERE t.telegram_id IN (
+                    SELECT telegram_id
+                    FROM tg_offline_gift_timers
+                    WHERE due_at <= now()
+                    ORDER BY due_at ASC
+                    LIMIT %s
+                    FOR UPDATE SKIP LOCKED
+                )
+                RETURNING telegram_id, kind, event_id, due_at
+                """,
+                (int(limit),),
+            )
+            rows = cur.fetchall() or []
+        conn.commit()
+    return [
+        {
+            "telegram_id": int(row[0]),
+            "kind": row[1],
+            "event_id": int(row[2]) if row[2] is not None else None,
+            "due_at": row[3],
+        }
+        for row in rows
+    ]
+
+
+def set_tg_offline_gift_pending(*, telegram_id: int, event_id: int) -> None:
+    if not _use_postgres():
+        return
+    ensure_offline_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO tg_offline_gift_pending (telegram_id, event_id, created_at)
+                VALUES (%s, %s, now())
+                ON CONFLICT (telegram_id) DO UPDATE
+                SET event_id = EXCLUDED.event_id,
+                    created_at = now()
+                """,
+                (int(telegram_id), int(event_id)),
+            )
+        conn.commit()
+
+
+def get_tg_offline_gift_pending(telegram_id: int) -> int | None:
+    if not _use_postgres():
+        return None
+    ensure_offline_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT event_id FROM tg_offline_gift_pending
+                WHERE telegram_id = %s
+                """,
+                (int(telegram_id),),
+            )
+            row = cur.fetchone()
+    return int(row[0]) if row else None
+
+
+def pop_tg_offline_gift_pending(telegram_id: int) -> int | None:
+    if not _use_postgres():
+        return None
+    ensure_offline_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                DELETE FROM tg_offline_gift_pending
+                WHERE telegram_id = %s
+                RETURNING event_id
+                """,
+                (int(telegram_id),),
+            )
+            row = cur.fetchone()
+        conn.commit()
+    return int(row[0]) if row else None
+
+
+def clear_tg_offline_gift_pending(telegram_id: int) -> None:
+    if not _use_postgres():
+        return
+    ensure_offline_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM tg_offline_gift_pending WHERE telegram_id = %s",
+                (int(telegram_id),),
+            )
+        conn.commit()
+
+
 def _offline_event_row(row) -> dict:
     return {
         "id": row[0],
@@ -2056,8 +2269,15 @@ def get_offline_gift_events_for_date(event_date: str) -> list[dict]:
                     e.location,
                     e.address,
                     count(g.id) AS entries_count,
-                    max(CASE WHEN g.is_winner THEN COALESCE(g.full_name, 'VK ' || g.vk_id::text) END)
-                        AS winner_name
+                    max(
+                        CASE WHEN g.is_winner THEN COALESCE(
+                            NULLIF(TRIM(g.full_name), ''),
+                            CASE
+                                WHEN g.telegram_id IS NOT NULL THEN 'TG ' || g.telegram_id::text
+                                ELSE 'VK ' || COALESCE(g.vk_id::text, '?')
+                            END
+                        ) END
+                    ) AS winner_name
                 FROM events e
                 LEFT JOIN vk_offline_gift_entries g ON g.event_id = e.id
                 WHERE e.status = 'active'
@@ -2088,8 +2308,15 @@ def get_offline_gift_today_events() -> list[dict]:
                     e.location,
                     e.address,
                     count(g.id) AS entries_count,
-                    max(CASE WHEN g.is_winner THEN COALESCE(g.full_name, 'VK ' || g.vk_id::text) END)
-                        AS winner_name
+                    max(
+                        CASE WHEN g.is_winner THEN COALESCE(
+                            NULLIF(TRIM(g.full_name), ''),
+                            CASE
+                                WHEN g.telegram_id IS NOT NULL THEN 'TG ' || g.telegram_id::text
+                                ELSE 'VK ' || COALESCE(g.vk_id::text, '?')
+                            END
+                        ) END
+                    ) AS winner_name
                 FROM events e
                 LEFT JOIN vk_offline_gift_entries g ON g.event_id = e.id
                 WHERE e.status = 'active'
@@ -2120,8 +2347,15 @@ def get_offline_gift_event(event_id: int) -> dict | None:
                     e.location,
                     e.address,
                     count(g.id) AS entries_count,
-                    max(CASE WHEN g.is_winner THEN COALESCE(g.full_name, 'VK ' || g.vk_id::text) END)
-                        AS winner_name
+                    max(
+                        CASE WHEN g.is_winner THEN COALESCE(
+                            NULLIF(TRIM(g.full_name), ''),
+                            CASE
+                                WHEN g.telegram_id IS NOT NULL THEN 'TG ' || g.telegram_id::text
+                                ELSE 'VK ' || COALESCE(g.vk_id::text, '?')
+                            END
+                        ) END
+                    ) AS winner_name
                 FROM events e
                 LEFT JOIN vk_offline_gift_entries g ON g.event_id = e.id
                 WHERE e.id = %s
@@ -2159,37 +2393,59 @@ def resolve_offline_gift_join_target(
     return None, [], "none"
 
 
-def has_offline_gift_entry(*, vk_id: int, event_id: int | None = None) -> bool:
-    """True if VK user already in offline-gift list (optionally for one event)."""
-    if not _use_postgres() or not vk_id:
+def has_offline_gift_entry(
+    *,
+    vk_id: int | None = None,
+    telegram_id: int | None = None,
+    event_id: int | None = None,
+) -> bool:
+    """True if guest already in offline-gift list (optionally for one event)."""
+    if not _use_postgres():
+        return False
+    if not vk_id and not telegram_id:
         return False
     ensure_offline_gift_tables()
+    if telegram_id:
+        where = "telegram_id = %s"
+        param = int(telegram_id)
+    else:
+        where = "vk_id = %s"
+        param = int(vk_id)
     with _pg_connect() as conn:
         with conn.cursor() as cur:
             if event_id is not None:
                 cur.execute(
-                    """
+                    f"""
                     SELECT 1 FROM vk_offline_gift_entries
-                    WHERE vk_id = %s AND event_id = %s
+                    WHERE {where} AND event_id = %s
                     LIMIT 1
                     """,
-                    (int(vk_id), int(event_id)),
+                    (param, int(event_id)),
                 )
             else:
                 cur.execute(
-                    """
+                    f"""
                     SELECT 1 FROM vk_offline_gift_entries
-                    WHERE vk_id = %s
+                    WHERE {where}
                     LIMIT 1
                     """,
-                    (int(vk_id),),
+                    (param,),
                 )
             return cur.fetchone() is not None
 
 
-def record_offline_gift_entry(*, event_id: int, vk_id: int, full_name: str = "") -> dict | None:
+def record_offline_gift_entry(
+    *,
+    event_id: int,
+    vk_id: int | None = None,
+    telegram_id: int | None = None,
+    full_name: str = "",
+    username: str | None = None,
+) -> dict | None:
     """Добавить в список выбранного шоу; из остальных списков участника убрать."""
     if not _use_postgres():
+        return None
+    if not vk_id and not telegram_id:
         return None
     ensure_offline_gift_tables()
     with _pg_connect() as conn:
@@ -2197,38 +2453,74 @@ def record_offline_gift_entry(*, event_id: int, vk_id: int, full_name: str = "")
             event = get_offline_gift_event(int(event_id))
             if not event:
                 return None
-            user_id = _upsert_user(
-                cur,
-                None,
-                None,
-                full_name or None,
-                None,
-                vk_id=int(vk_id),
-                source="vkontakte",
-            )
-            # Один человек — только в последнем выбранном шоу
-            cur.execute(
-                """
-                DELETE FROM vk_offline_gift_entries
-                WHERE vk_id = %s AND event_id <> %s
-                """,
-                (int(vk_id), int(event_id)),
-            )
-            cur.execute(
-                """
-                INSERT INTO vk_offline_gift_entries (
-                    event_id, user_id, vk_id, full_name, subscribed_checked_at, created_at
+            if telegram_id:
+                user_id = _upsert_user(
+                    cur,
+                    int(telegram_id),
+                    username,
+                    full_name or None,
+                    None,
+                    source="telegram",
                 )
-                VALUES (%s, %s, %s, %s, now(), now())
-                ON CONFLICT (event_id, vk_id)
-                DO UPDATE SET
-                    user_id = EXCLUDED.user_id,
-                    full_name = COALESCE(EXCLUDED.full_name, vk_offline_gift_entries.full_name),
-                    subscribed_checked_at = now()
-                RETURNING id, (xmax = 0) AS inserted
-                """,
-                (int(event_id), user_id, int(vk_id), full_name or None),
-            )
+                cur.execute(
+                    """
+                    DELETE FROM vk_offline_gift_entries
+                    WHERE telegram_id = %s AND event_id <> %s
+                    """,
+                    (int(telegram_id), int(event_id)),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO vk_offline_gift_entries (
+                        event_id, user_id, vk_id, telegram_id, full_name,
+                        subscribed_checked_at, created_at
+                    )
+                    VALUES (%s, %s, NULL, %s, %s, now(), now())
+                    ON CONFLICT (event_id, telegram_id)
+                    DO UPDATE SET
+                        user_id = EXCLUDED.user_id,
+                        full_name = COALESCE(
+                            EXCLUDED.full_name, vk_offline_gift_entries.full_name
+                        ),
+                        subscribed_checked_at = now()
+                    RETURNING id, (xmax = 0) AS inserted
+                    """,
+                    (int(event_id), user_id, int(telegram_id), full_name or None),
+                )
+            else:
+                user_id = _upsert_user(
+                    cur,
+                    None,
+                    None,
+                    full_name or None,
+                    None,
+                    vk_id=int(vk_id),
+                    source="vkontakte",
+                )
+                cur.execute(
+                    """
+                    DELETE FROM vk_offline_gift_entries
+                    WHERE vk_id = %s AND event_id <> %s
+                    """,
+                    (int(vk_id), int(event_id)),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO vk_offline_gift_entries (
+                        event_id, user_id, vk_id, full_name, subscribed_checked_at, created_at
+                    )
+                    VALUES (%s, %s, %s, %s, now(), now())
+                    ON CONFLICT (event_id, vk_id)
+                    DO UPDATE SET
+                        user_id = EXCLUDED.user_id,
+                        full_name = COALESCE(
+                            EXCLUDED.full_name, vk_offline_gift_entries.full_name
+                        ),
+                        subscribed_checked_at = now()
+                    RETURNING id, (xmax = 0) AS inserted
+                    """,
+                    (int(event_id), user_id, int(vk_id), full_name or None),
+                )
             row = cur.fetchone()
         conn.commit()
     event = get_offline_gift_event(int(event_id)) or {}
@@ -2246,16 +2538,21 @@ def get_offline_gift_entries(event_id: int) -> list[dict]:
     with _pg_connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
+                f"""
                 SELECT
-                    id,
-                    vk_id,
-                    COALESCE(full_name, 'VK ' || vk_id::text) AS full_name,
-                    is_winner,
-                    to_char(created_at AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI') AS created_label
-                FROM vk_offline_gift_entries
-                WHERE event_id = %s
-                ORDER BY created_at, id
+                    g.id,
+                    g.vk_id,
+                    g.telegram_id,
+                    {_GIFT_ENTRY_NAME_SQL} AS full_name,
+                    g.is_winner,
+                    to_char(
+                        g.created_at AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI'
+                    ) AS created_label,
+                    u.username
+                FROM vk_offline_gift_entries g
+                LEFT JOIN users u ON u.id = g.user_id
+                WHERE g.event_id = %s
+                ORDER BY g.created_at, g.id
                 """,
                 (int(event_id),),
             )
@@ -2263,9 +2560,11 @@ def get_offline_gift_entries(event_id: int) -> list[dict]:
                 {
                     "id": row[0],
                     "vk_id": row[1],
-                    "full_name": row[2],
-                    "is_winner": bool(row[3]),
-                    "created_label": row[4],
+                    "telegram_id": row[2],
+                    "full_name": row[3],
+                    "is_winner": bool(row[4]),
+                    "created_label": row[5],
+                    "username": row[6] or "",
                 }
                 for row in cur.fetchall()
             ]
@@ -2291,6 +2590,30 @@ def remove_offline_gift_entries_for_vk(vk_id: int) -> int:
     return int(deleted)
 
 
+def remove_offline_gift_entries_for_telegram(telegram_id: int) -> int:
+    """Убрать TG-участника из чек-листа (отписка от канала)."""
+    if not _use_postgres():
+        return 0
+    ensure_offline_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM vk_offline_gift_entries WHERE telegram_id = %s",
+                (int(telegram_id),),
+            )
+            deleted = cur.rowcount or 0
+            cur.execute(
+                "DELETE FROM tg_offline_gift_pending WHERE telegram_id = %s",
+                (int(telegram_id),),
+            )
+            cur.execute(
+                "DELETE FROM tg_offline_gift_timers WHERE telegram_id = %s",
+                (int(telegram_id),),
+            )
+        conn.commit()
+    return int(deleted)
+
+
 def draw_offline_gift_winner(event_id: int, *, redraw: bool = False) -> dict | None:
     if not _use_postgres():
         return None
@@ -2300,10 +2623,16 @@ def draw_offline_gift_winner(event_id: int, *, redraw: bool = False) -> dict | N
             prev_winner_id = None
             if not redraw:
                 cur.execute(
-                    """
-                    SELECT id, vk_id, COALESCE(full_name, 'VK ' || vk_id::text), is_winner
-                    FROM vk_offline_gift_entries
-                    WHERE event_id = %s AND is_winner = true
+                    f"""
+                    SELECT
+                        g.id,
+                        g.vk_id,
+                        g.telegram_id,
+                        {_GIFT_ENTRY_NAME_SQL},
+                        g.is_winner
+                    FROM vk_offline_gift_entries g
+                    LEFT JOIN users u ON u.id = g.user_id
+                    WHERE g.event_id = %s AND g.is_winner = true
                     LIMIT 1
                     """,
                     (int(event_id),),
@@ -2313,8 +2642,9 @@ def draw_offline_gift_winner(event_id: int, *, redraw: bool = False) -> dict | N
                     return {
                         "id": existing[0],
                         "vk_id": existing[1],
-                        "full_name": existing[2],
-                        "is_winner": bool(existing[3]),
+                        "telegram_id": existing[2],
+                        "full_name": existing[3],
+                        "is_winner": bool(existing[4]),
                         "already_had_winner": True,
                     }
             else:
@@ -2379,7 +2709,18 @@ def draw_offline_gift_winner(event_id: int, *, redraw: bool = False) -> dict | N
                 UPDATE vk_offline_gift_entries
                 SET is_winner = true
                 WHERE id = %s
-                RETURNING id, vk_id, COALESCE(full_name, 'VK ' || vk_id::text), is_winner
+                RETURNING
+                    id,
+                    vk_id,
+                    telegram_id,
+                    COALESCE(
+                        NULLIF(TRIM(full_name), ''),
+                        CASE
+                            WHEN telegram_id IS NOT NULL THEN 'TG ' || telegram_id::text
+                            ELSE 'VK ' || COALESCE(vk_id::text, '?')
+                        END
+                    ),
+                    is_winner
                 """,
                 (picked[0],),
             )
@@ -2388,8 +2729,9 @@ def draw_offline_gift_winner(event_id: int, *, redraw: bool = False) -> dict | N
     return {
         "id": row[0],
         "vk_id": row[1],
-        "full_name": row[2],
-        "is_winner": bool(row[3]),
+        "telegram_id": row[2],
+        "full_name": row[3],
+        "is_winner": bool(row[4]),
         "already_had_winner": False,
     }
 
