@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime
 from html import escape
 
 from aiogram import F, Router
@@ -28,6 +29,7 @@ from bot.db.crud import (
 )
 from bot.handlers.offline_gift import _event_label
 from bot.utils.telegram_unreachable import telegram_user_unreachable
+from bot.utils.ticket import now_msk
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -36,6 +38,20 @@ OFFLINE_GIFT_START_KEYS = frozenset({"offline_gift", "gift", "podarok"})
 _CHOOSE_REMIND_SEC = 300.0
 _SUB_CHECK_SEC = 120.0
 _TIMER_POLL_SEC = 15.0
+_HALL_NOTICE_HOUR_START = 19
+_HALL_NOTICE_HOUR_END = 22  # exclusive, как VK 19–22 МСК
+
+
+def should_notify_hall_unsubscribe(
+    event_dates: list[str],
+    when: datetime | None = None,
+) -> bool:
+    """Писать «тебя убрали» только в день шоу, с 19:00 до 22:00 МСК."""
+    now = when or now_msk()
+    if not (_HALL_NOTICE_HOUR_START <= int(now.hour) < _HALL_NOTICE_HOUR_END):
+        return False
+    today = now.strftime("%d.%m.%Y")
+    return today in {(date or "").strip() for date in event_dates}
 
 
 def _user_name(message_or_user) -> str:
@@ -387,29 +403,31 @@ async def tgog_channel_member(event: ChatMemberUpdated):
         ChatMemberStatus.RESTRICTED,
     }
     if was_in and not is_in:
-        deleted = remove_offline_gift_entries_for_telegram(user_id)
-        if deleted:
+        removed_dates = remove_offline_gift_entries_for_telegram(user_id)
+        if removed_dates:
             logger.info(
-                "TG offline gift channel leave telegram_id=%s removed=%s",
+                "TG offline gift channel leave telegram_id=%s removed=%s dates=%s",
                 user_id,
-                deleted,
+                len(removed_dates),
+                removed_dates,
             )
-            kb = InlineKeyboardBuilder()
-            kb.button(text="Подписаться на канал", url=CHANNEL_LINK)
-            kb.adjust(1)
-            try:
-                await bot.send_message(
-                    user_id,
-                    "🎁 Ты отписался от канала, поэтому тебя нет в списке участников.\n\n"
-                    "Чтобы снова участвовать — подпишись и заново нажми "
-                    "«Участвовать в розыгрыше».",
-                    reply_markup=kb.as_markup(),
-                )
-            except Exception as exc:
-                if not telegram_user_unreachable(exc):
-                    logger.exception(
-                        "Failed to tell TG hall gift leave telegram_id=%s", user_id
+            if should_notify_hall_unsubscribe(removed_dates):
+                kb = InlineKeyboardBuilder()
+                kb.button(text="Подписаться на канал", url=CHANNEL_LINK)
+                kb.adjust(1)
+                try:
+                    await bot.send_message(
+                        user_id,
+                        "🎁 Ты отписался от канала, поэтому тебя нет в списке участников.\n\n"
+                        "Чтобы снова участвовать — подпишись и заново нажми "
+                        "«Участвовать в розыгрыше».",
+                        reply_markup=kb.as_markup(),
                     )
+                except Exception as exc:
+                    if not telegram_user_unreachable(exc):
+                        logger.exception(
+                            "Failed to tell TG hall gift leave telegram_id=%s", user_id
+                        )
         raise SkipHandler()
     if not (not was_in and is_in):
         raise SkipHandler()

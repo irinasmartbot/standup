@@ -1318,7 +1318,27 @@ def test_tg_offline_gift_guest_flow():
     assert "tg_offline_gift_pending" in crud_src
     assert "telegram_id" in crud_src
     assert "uniq_vk_offline_gift_tg" in crud_src
+    assert "should_notify_hall_unsubscribe" in gift_src
     print("tg offline gift guest flow: OK")
+
+
+def test_tg_offline_gift_unsubscribe_notice_window():
+    from datetime import datetime
+
+    from bot.handlers.tg_offline_gift import should_notify_hall_unsubscribe
+    from bot.utils.ticket import MSK
+
+    show = "09.12.2026"
+    during = datetime(2026, 12, 9, 20, 0, tzinfo=MSK)
+    assert should_notify_hall_unsubscribe([show], during)
+    assert should_notify_hall_unsubscribe([show], datetime(2026, 12, 9, 19, 0, tzinfo=MSK))
+    assert should_notify_hall_unsubscribe([show], datetime(2026, 12, 9, 21, 59, tzinfo=MSK))
+    assert not should_notify_hall_unsubscribe([show], datetime(2026, 12, 9, 18, 59, tzinfo=MSK))
+    assert not should_notify_hall_unsubscribe([show], datetime(2026, 12, 9, 22, 0, tzinfo=MSK))
+    assert not should_notify_hall_unsubscribe([show], datetime(2026, 12, 9, 23, 0, tzinfo=MSK))
+    assert not should_notify_hall_unsubscribe([show], datetime(2026, 12, 10, 20, 0, tzinfo=MSK))
+    assert not should_notify_hall_unsubscribe([], during)
+    print("tg offline gift unsubscribe notice window: OK")
 
 
 def test_vk_new_stata_all_flow():
@@ -1821,6 +1841,7 @@ async def main():
     test_vk_raffle_vs_show_gift_routing()
     test_vk_chek_list_flow()
     test_tg_offline_gift_guest_flow()
+    test_tg_offline_gift_unsubscribe_notice_window()
     test_vk_new_stata_all_flow()
     test_vk_start_menu_flow()
     test_vk_certificate_flow()

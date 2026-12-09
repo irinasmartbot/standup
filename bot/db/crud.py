@@ -2590,18 +2590,27 @@ def remove_offline_gift_entries_for_vk(vk_id: int) -> int:
     return int(deleted)
 
 
-def remove_offline_gift_entries_for_telegram(telegram_id: int) -> int:
-    """Убрать TG-участника из чек-листа (отписка от канала)."""
+def remove_offline_gift_entries_for_telegram(telegram_id: int) -> list[str]:
+    """Убрать TG-участника из чек-листа. Возвращает даты шоу (ДД.ММ.ГГГГ)."""
     if not _use_postgres():
-        return 0
+        return []
     ensure_offline_gift_tables()
     with _pg_connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
+                """
+                SELECT to_char(e.event_date, 'DD.MM.YYYY')
+                FROM vk_offline_gift_entries g
+                JOIN events e ON e.id = g.event_id
+                WHERE g.telegram_id = %s
+                """,
+                (int(telegram_id),),
+            )
+            dates = [str(row[0]) for row in (cur.fetchall() or []) if row and row[0]]
+            cur.execute(
                 "DELETE FROM vk_offline_gift_entries WHERE telegram_id = %s",
                 (int(telegram_id),),
             )
-            deleted = cur.rowcount or 0
             cur.execute(
                 "DELETE FROM tg_offline_gift_pending WHERE telegram_id = %s",
                 (int(telegram_id),),
@@ -2611,7 +2620,7 @@ def remove_offline_gift_entries_for_telegram(telegram_id: int) -> int:
                 (int(telegram_id),),
             )
         conn.commit()
-    return int(deleted)
+    return dates
 
 
 def draw_offline_gift_winner(event_id: int, *, redraw: bool = False) -> dict | None:
