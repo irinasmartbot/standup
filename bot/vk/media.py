@@ -9,6 +9,11 @@ from urllib.parse import urlparse
 
 import aiohttp
 
+from bot.utils.show_covers import (
+    is_random_show_cover_name,
+    pick_random_show_cover_path,
+)
+
 logger = logging.getLogger(__name__)
 
 _MAX_RANDOM_PHOTO_SIZE = 5 * 1024 * 1024
@@ -127,6 +132,7 @@ _EXCLUDED_RANDOM_COVER_NAMES = frozenset(
         "pushkin-2026-09-15.jpg",
         "cert_number_hint.jpg",
         "cert_electronic_blank.jpg",
+        "elka_rehearsal_ticket.jpg",
     }
 )
 
@@ -211,21 +217,14 @@ def random_show_cover_attachment(
 
 
 def _is_random_cover_file(path: Path) -> bool:
-    name = path.name.lower()
-    if path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
-        return False
-    if name in _EXCLUDED_RANDOM_COVER_NAMES:
-        return False
-    if name.startswith("hitloto") or name.startswith("elka") or name.startswith("rozygrysh_otzyv") or name.startswith("pushkin"):
-        return False
-    if "ticket" in name:
+    if not is_random_show_cover_name(path.name):
         return False
     try:
         if path.stat().st_size > _MAX_RANDOM_PHOTO_SIZE:
             return False
     except OSError:
         return False
-    return True
+    return path.is_file()
 
 
 def _photos_dirs() -> list[Path]:
@@ -253,19 +252,13 @@ def pick_random_cover_file(*, photos_dir: Path | None = None) -> Path | None:
     for directory in directories:
         if not directory or not directory.is_dir():
             continue
-        pool = [
-            path
-            for path in sorted(directory.iterdir())
-            if path.is_file() and _is_random_cover_file(path)
-        ]
-        if pool:
-            return random.choice(pool)
+        picked = pick_random_show_cover_path(
+            directory, max_bytes=_MAX_RANDOM_PHOTO_SIZE
+        )
+        if picked:
+            return picked
         fallback = directory / Path(_DEFAULT_SHOW_COVER).name
         if fallback.is_file():
-            return fallback
-    for directory in directories or [_repo_root() / "фото"]:
-        fallback = directory / Path(_DEFAULT_SHOW_COVER).name if directory else None
-        if fallback and fallback.is_file():
             return fallback
     fallback = _repo_root() / _DEFAULT_SHOW_COVER
     return fallback if fallback.is_file() else None

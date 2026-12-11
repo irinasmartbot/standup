@@ -1706,13 +1706,24 @@ def test_vk_same_day_warning_import():
 def test_random_show_covers():
     from pathlib import Path
 
+    from bot.utils.show_covers import (
+        RANDOM_SHOW_COVERS,
+        is_random_show_cover_name,
+        list_random_show_cover_paths,
+    )
     from bot.vk.media import _DEFAULT_SHOW_COVER, _is_random_cover_file, _live_random_cover_ids
 
     photos = Path("фото")
     shows = sorted(photos.glob("show_*.jpg"))
     assert len(shows) == 11
+    assert RANDOM_SHOW_COVERS == tuple(path.name for path in shows)
     for path in shows:
         assert _is_random_cover_file(path)
+        assert is_random_show_cover_name(path.name)
+    assert not is_random_show_cover_name("elka_rehearsal_ticket.jpg")
+    assert not _is_random_cover_file(photos / "elka_rehearsal_ticket.jpg")
+    assert not is_random_show_cover_name("elka_start.png")
+    assert (photos / "elka_rehearsal_ticket.jpg").is_file()
     assert not (photos / "IMG_20220511_201818.jpg").exists()
     assert not list(photos.glob("show_*.png"))
     assert Path(_DEFAULT_SHOW_COVER).is_file()
@@ -1721,6 +1732,10 @@ def test_random_show_covers():
     assert "show_01" in live
     assert "escobar.jpg" not in live
     assert "residents_start.jpg" not in live
+    assert "elka_rehearsal_ticket.jpg" not in live
+    assert "elka_start.png" not in live
+    listed = {path.name for path in list_random_show_cover_paths(photos)}
+    assert listed == set(RANDOM_SHOW_COVERS)
     print("random show covers: OK")
 
 

@@ -1,6 +1,5 @@
 import logging
 import os
-import random
 from datetime import datetime
 from html import escape
 
@@ -71,39 +70,18 @@ _TICKET_IN_PROGRESS: set[int] = set()
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PHOTOS_DIR = os.path.join(_PROJECT_ROOT, "фото")
 WELCOME_MARKER = "Мы делаем шоу в различных заведениях в центре Москвы каждый день"
-VENUE_PHOTO_FILES = {"temple_bar.jpg", "escobar.jpg", "nebar.jpg"}
-SYSTEM_PHOTO_FILES = {
-    "ticket_template.jpg",
-    "hitloto_start.png",
-    "photo_2026-07-21_01-59-43.jpg",
-    "residents_start.jpg",
-    "photo_2026-10-02_19-50-45.jpg",
-    "pushkin-2026-09-15.jpg",
-    "cert_number_hint.jpg",
-    "cert_electronic_blank.jpg",
-}
 MAX_RANDOM_PHOTO_SIZE = 10 * 1024 * 1024
 
 
 def _random_check_photo():
-    """Возвращает случайное фото из папки 'фото', исключая шаблон билета и инструкцию отзыва."""
-    ticket_name = os.path.basename(TICKET_TEMPLATE)
-    try:
-        files = [
-            f for f in os.listdir(PHOTOS_DIR)
-            if f.lower().endswith((".jpg", ".jpeg", ".png"))
-            and f != ticket_name
-            and f.lower() not in VENUE_PHOTO_FILES
-            and f.lower() not in SYSTEM_PHOTO_FILES
-            and not f.lower().startswith("rozygrysh_otzyv")
-            and not f.lower().startswith("hitloto")
-            and not f.lower().startswith("pushkin")
-            and os.path.getsize(os.path.join(PHOTOS_DIR, f)) <= MAX_RANDOM_PHOTO_SIZE
-        ]
-    except FileNotFoundError:
-        files = []
-    if files:
-        return FSInputFile(os.path.join(PHOTOS_DIR, random.choice(files)))
+    """Случайная обложка из явного списка show_01…show_11, не вся папка «фото»."""
+    from bot.utils.show_covers import pick_random_show_cover_path
+
+    picked = pick_random_show_cover_path(
+        PHOTOS_DIR, max_bytes=MAX_RANDOM_PHOTO_SIZE
+    )
+    if picked:
+        return FSInputFile(str(picked))
     fallback = os.path.join(_PROJECT_ROOT, "check_photo.jpg")
     if os.path.exists(fallback):
         return FSInputFile(fallback)

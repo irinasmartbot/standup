@@ -1,6 +1,5 @@
 import logging
 import os
-import random
 from datetime import datetime
 from html import escape
 
@@ -34,18 +33,6 @@ logger = logging.getLogger(__name__)
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PHOTOS_DIR = os.path.join(_PROJECT_ROOT, "фото")
 WELCOME_MARKER = "Мы делаем шоу в различных заведениях в центре Москвы каждый день"
-VENUE_PHOTO_FILES = {"temple_bar.jpg", "escobar.jpg", "nebar.jpg"}
-SYSTEM_PHOTO_FILES = {
-    "ticket_template.jpg",
-    "hitloto_start.png",
-    "elka_start.png",
-    "photo_2026-07-21_01-59-43.jpg",
-    "residents_start.jpg",
-    "photo_2026-10-02_19-50-45.jpg",
-    "pushkin-2026-09-15.jpg",
-    "cert_number_hint.jpg",
-    "cert_electronic_blank.jpg",
-}
 _VENUE_ALBUM_MESSAGE_IDS = {}
 BEST_DATES_PAGE_SIZE = 10
 # Deep link ?start=booking_best: без «Назад в меню» на выборе BEST.
@@ -306,23 +293,11 @@ def _manager_username():
 
 
 def _random_format_photo():
-    ticket_name = os.path.basename(TICKET_TEMPLATE)
-    try:
-        files = [
-            f for f in os.listdir(PHOTOS_DIR)
-            if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
-            and f != ticket_name
-            and f.lower() not in VENUE_PHOTO_FILES
-            and f.lower() not in SYSTEM_PHOTO_FILES
-            and not f.lower().startswith("rozygrysh_otzyv")
-            and not f.lower().startswith("hitloto")
-            and not f.lower().startswith("elka")
-            and not f.lower().startswith("pushkin")
-        ]
-    except FileNotFoundError:
-        files = []
-    if files:
-        return FSInputFile(os.path.join(PHOTOS_DIR, random.choice(files)))
+    from bot.utils.show_covers import pick_random_show_cover_path
+
+    picked = pick_random_show_cover_path(PHOTOS_DIR)
+    if picked:
+        return FSInputFile(str(picked))
     return None
 
 

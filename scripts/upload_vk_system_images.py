@@ -79,21 +79,16 @@ def _attachment_from_saved_photo(photo: dict) -> str:
 
 
 def _is_random_cover_candidate(path: Path) -> bool:
-    name = path.name.lower()
-    if path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
-        return False
-    if name in _EXCLUDED_RANDOM_NAMES:
-        return False
-    if name.startswith("hitloto") or name.startswith("rozygrysh_otzyv"):
-        return False
-    if "ticket" in name:
+    from bot.utils.show_covers import is_random_show_cover_name
+
+    if not is_random_show_cover_name(path.name):
         return False
     try:
         if path.stat().st_size > _MAX_RANDOM_PHOTO_SIZE:
             return False
     except OSError:
         return False
-    return True
+    return path.is_file()
 
 
 async def upload_image(client: VKClient, peer_id: int, path: Path) -> str:

@@ -1,0 +1,12 @@
+---
+description: Random show covers are an explicit allowlist, never every new file in фото/
+alwaysApply: true
+---
+
+# Рандомные фото шоу
+
+В случайную ротацию обложек TG/VK входят **только** `фото/show_01.jpg` … `show_11.jpg` (кадры из папки «фото работа»).
+
+- Новый файл в `фото/` (билет ёлки, постер, сертификат, площадка, хитлото, отзыв) **никогда** сам не попадает в рандом.
+- Не включать в рандом `elka_rehearsal_ticket.jpg`, `elka_start.png`, шаблоны билетов, афишу.
+- Чтобы добавить кадр: явное имя в `RANDOM_SHOW_COVERS` (`bot/utils/show_covers.py`), JPEG для VK, решение владельца. Не сканировать папку целиком.
