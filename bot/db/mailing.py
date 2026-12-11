@@ -35,9 +35,21 @@ MAIL_SKIP_USERNAMES = (
     "povarrrehka",
     "becccka",
     "aleskoz",
+    "satanumrev",
 )
-# Постоянный skip, в том числе VK без username (jannajazz) и Натали по найденному user_id.
-MAIL_SKIP_USER_IDS = (15119, 17400, 20471, 61977)
+# Постоянный skip, в том числе VK без username.
+MAIL_SKIP_USER_IDS = (
+    15119,
+    17400,
+    20471,
+    61977,
+    68329,
+    39818,
+    66925,
+    68491,
+)
+# VK id на случай пустого username в users.
+MAIL_SKIP_VK_IDS = (634138999, 153096962, 4239038)
 # Тестовые получатели в админке (Ирина TG / VK).
 MAILING_TEST_USER_IDS = {"telegram": 243, "vkontakte": 20622}
 MAILING_PHOTO_MAX = 3
@@ -1181,11 +1193,13 @@ def _audience_sql(channel: str, filters: dict) -> tuple[str, dict]:
         "msg_channel": channel,
         "skip_usernames": list(MAIL_SKIP_USERNAMES),
         "skip_user_ids": list(MAIL_SKIP_USER_IDS),
+        "skip_vk_ids": list(MAIL_SKIP_VK_IDS),
     }
     where = [
         "TRUE",
         "NOT (LOWER(BTRIM(COALESCE(u.username, ''))) = ANY(%(skip_usernames)s))",
         "NOT (u.id = ANY(%(skip_user_ids)s))",
+        "NOT (u.vk_id IS NOT NULL AND u.vk_id = ANY(%(skip_vk_ids)s))",
     ]
     if channel == "telegram":
         where.append("u.telegram_id IS NOT NULL")
@@ -1629,6 +1643,7 @@ def remainder_after_limit(limited_id: int) -> dict:
                         AND (
                           LOWER(BTRIM(COALESCE(xu.username, ''))) = ANY(%(skip_usernames)s)
                           OR xu.id = ANY(%(skip_user_ids)s)
+                          OR xu.vk_id = ANY(%(skip_vk_ids)s)
                         )
                   )
                 """,
@@ -1637,6 +1652,7 @@ def remainder_after_limit(limited_id: int) -> dict:
                     "limited_id": int(limited_id),
                     "skip_usernames": list(MAIL_SKIP_USERNAMES),
                     "skip_user_ids": list(MAIL_SKIP_USER_IDS),
+                    "skip_vk_ids": list(MAIL_SKIP_VK_IDS),
                 },
             )
             count = int(cur.fetchone()["n"] or 0)
@@ -1734,6 +1750,7 @@ def create_remainder_campaign(limited_id: int, *, created_by: str = "owner") -> 
                         AND (
                           LOWER(BTRIM(COALESCE(xu.username, ''))) = ANY(%(skip_usernames)s)
                           OR xu.id = ANY(%(skip_user_ids)s)
+                          OR xu.vk_id = ANY(%(skip_vk_ids)s)
                         )
                   )
                 ON CONFLICT (campaign_id, channel, peer_id) DO NOTHING
@@ -1744,6 +1761,7 @@ def create_remainder_campaign(limited_id: int, *, created_by: str = "owner") -> 
                     "limited_id": int(limited_id),
                     "skip_usernames": list(MAIL_SKIP_USERNAMES),
                     "skip_user_ids": list(MAIL_SKIP_USER_IDS),
+                    "skip_vk_ids": list(MAIL_SKIP_VK_IDS),
                 },
             )
             cur.execute(
@@ -2147,12 +2165,63 @@ def claim_next_campaign(worker_channel: str = "telegram") -> dict | None:
     return campaign
 
 
+def apply_owner_mail_skip(campaign_id: int, *, channel: str | None = None) -> int:
+    """Pending in this campaign who are on the owner skip list → skipped, not sent."""
+    if not _use_postgres():
+        return 0
+    extra = ""
+    params: dict[str, Any] = {
+        "cid": int(campaign_id),
+        "skip_usernames": list(MAIL_SKIP_USERNAMES),
+        "skip_user_ids": list(MAIL_SKIP_USER_IDS),
+        "skip_vk_ids": list(MAIL_SKIP_VK_IDS),
+    }
+    if channel in ("telegram", "vkontakte"):
+        extra = " AND r.channel = %(channel)s"
+        params["channel"] = channel
+    with psycopg.connect(DATABASE_URL) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                UPDATE mailing_recipients r
+                SET status = 'skipped', error = 'owner skip'
+                FROM users u
+                WHERE r.user_id = u.id
+                  AND r.campaign_id = %(cid)s
+                  AND r.status = 'pending'
+                  {extra}
+                  AND (
+                    LOWER(BTRIM(COALESCE(u.username, ''))) = ANY(%(skip_usernames)s)
+                    OR u.id = ANY(%(skip_user_ids)s)
+                    OR u.vk_id = ANY(%(skip_vk_ids)s)
+                  )
+                """,
+                params,
+            )
+            skipped = int(cur.rowcount or 0)
+            if skipped:
+                cur.execute(
+                    """
+                    UPDATE mailing_campaigns c
+                    SET skipped_count = (
+                        SELECT COUNT(*) FROM mailing_recipients r
+                        WHERE r.campaign_id = c.id AND r.status = 'skipped'
+                    )
+                    WHERE c.id = %(cid)s
+                    """,
+                    {"cid": int(campaign_id)},
+                )
+        conn.commit()
+    return skipped
+
+
 def fetch_pending_recipients(
     campaign_id: int,
     limit: int = 25,
     *,
     channel: str | None = None,
 ) -> list[dict]:
+    apply_owner_mail_skip(campaign_id, channel=channel)
     extra = ""
     params: dict[str, Any] = {
         "cid": int(campaign_id),

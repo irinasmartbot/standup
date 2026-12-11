@@ -236,12 +236,28 @@ def test_mailing_skip_users():
     assert "povarrrehka" in names
     assert "becccka" in names
     assert "aleskoz" in names
-    for uid in (15119, 17400, 20471, 61977):
+    assert "satanumrev" in names
+    for uid in (15119, 17400, 20471, 61977, 68329, 39818, 66925, 68491):
         assert uid in MAIL_SKIP_USER_IDS
+    from bot.db.mailing import MAIL_SKIP_VK_IDS
+
+    for vk_id in (634138999, 153096962, 4239038):
+        assert vk_id in MAIL_SKIP_VK_IDS
     sql, params = _audience_sql("telegram", normalize_filters({}))
     assert "skip_user_ids" in params
+    assert "skip_vk_ids" in params
     assert "NOT (u.id = ANY(%(skip_user_ids)s))" in sql
+    assert "u.vk_id = ANY(%(skip_vk_ids)s)" in sql
     assert set(MAIL_SKIP_USER_IDS) <= set(params["skip_user_ids"])
+    assert set(MAIL_SKIP_VK_IDS) <= set(params["skip_vk_ids"])
+    from bot.db.mailing import apply_owner_mail_skip, fetch_pending_recipients
+    from inspect import getsource
+
+    skip_src = getsource(apply_owner_mail_skip)
+    fetch_src = getsource(fetch_pending_recipients)
+    assert "owner skip" in skip_src
+    assert "skip_user_ids" in skip_src
+    assert "apply_owner_mail_skip" in fetch_src
     print("mailing skip users: OK")
 
 
