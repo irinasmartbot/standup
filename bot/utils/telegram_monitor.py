@@ -29,6 +29,10 @@ def probe_routes(token: str, timeout: float = 5) -> dict[str, bool]:
     return result
 
 
+# Не слать пачку «упало / восстановилось», если путь вернулся быстрее.
+ALERT_HOLD_SECONDS = 10 * 60
+
+
 def incident_text(checks: dict[str, bool], previous: dict, now: int) -> str:
     at = datetime.fromtimestamp(now, ZoneInfo("Europe/Moscow")).strftime("%d.%m %H:%M МСК")
     if checks["direct"] and checks["relay"]:
@@ -44,7 +48,13 @@ def incident_text(checks: dict[str, bool], previous: dict, now: int) -> str:
     return f"Стендап · связь с Telegram\n{at}\n{message}"
 
 
-def update_state(state: dict, checks: dict[str, bool], now: int, confirmations: int = 2) -> dict:
+def update_state(
+    state: dict,
+    checks: dict[str, bool],
+    now: int,
+    confirmations: int = 2,
+    hold_seconds: int = ALERT_HOLD_SECONDS,
+) -> dict:
     # Round-trip copy also keeps callers' previous observations immutable.
     state = json.loads(json.dumps(state))
     known = state.setdefault("known", {})
@@ -58,13 +68,49 @@ def update_state(state: dict, checks: dict[str, bool], now: int, confirmations: 
         if count >= confirmations and known.get(key) is not value:
             known[key] = value
     complete = all(key in known for key in ("direct", "relay"))
-    initialized = all(key in previous for key in ("direct", "relay"))
-    changed = complete and known != previous and (initialized or not all(known.values()))
-    if changed:
-        state["sequence"] = state.get("sequence", 0) + 1
-        pending.append({"id": state["sequence"], "created_at": now, "text": incident_text(known, previous, now)})
     state["last_checked_at"] = now
     state["observed"] = checks
+    if not complete:
+        return state
+
+    all_ok = bool(known.get("direct") and known.get("relay"))
+    hold = state.get("hold")
+    initialized = all(key in previous for key in ("direct", "relay"))
+
+    def enqueue(baseline: dict) -> None:
+        state["sequence"] = int(state.get("sequence", 0)) + 1
+        pending.append(
+            {
+                "id": state["sequence"],
+                "created_at": now,
+                "text": incident_text(known, baseline, now),
+            }
+        )
+
+    if all_ok:
+        if hold and hold.get("alerted"):
+            enqueue(hold.get("last_sent") or hold.get("baseline") or previous)
+        state["hold"] = None
+        return state
+
+    if not hold:
+        state["hold"] = {
+            "since": now,
+            "baseline": previous if initialized else {"direct": True, "relay": True},
+            "alerted": False,
+            "last_sent": None,
+        }
+        hold = state["hold"]
+    elif hold.get("alerted") and known != (hold.get("last_sent") or {}):
+        enqueue(hold.get("last_sent") or hold.get("baseline") or previous)
+        hold["last_sent"] = dict(known)
+        hold["alerted"] = True
+        return state
+
+    if not hold.get("alerted") and (now - int(hold.get("since") or now)) >= hold_seconds:
+        enqueue(hold.get("baseline") or previous)
+        hold["alerted"] = True
+        hold["last_sent"] = dict(known)
     return state
 
 
