@@ -1524,7 +1524,10 @@ def test_raffle_review_links():
     end = tg_src.find("async def _arm_screenshot_wait")
     assert "disable_web_page_preview=True" in tg_src[start:end]
     vk_src = Path("bot/vk/app.py").read_text(encoding="utf-8")
-    assert "dont_parse_links=True" in vk_src
+    review_fn = vk_src[vk_src.find("async def _send_raffle_review") : vk_src.find("async def _send_raffle_screen_wait")]
+    assert "dont_parse_links=True" in review_fn
+    assert "await self._ensure_cover_attachment(peer_id, key)" in review_fn
+    assert 'for key in ("rozygrysh_otzyv_1", "rozygrysh_otzyv_2")' in review_fn
     client_src = Path("bot/vk/client.py").read_text(encoding="utf-8")
     assert "dont_parse_links" in client_src
     print("raffle review links: OK")

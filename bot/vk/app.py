@@ -1110,6 +1110,8 @@ class VKBotApp:
             "hitloto_start": "hitloto_start.png",
             "elka_start": "elka_start.png",
             "residents_start": "residents_start.jpg",
+            "rozygrysh_otzyv_1": "rozygrysh_otzyv_1.jpg",
+            "rozygrysh_otzyv_2": "rozygrysh_otzyv_2.jpg",
             "show_cover": "show_01.jpg",
             "temple_bar": "temple_bar.jpg",
             "escobar": "escobar.jpg",
@@ -4851,7 +4853,7 @@ class VKBotApp:
     async def _send_raffle_review(self, peer_id: int) -> None:
         attachments: list[str] = []
         for key in ("rozygrysh_otzyv_1", "rozygrysh_otzyv_2"):
-            att = self._cover_attachment(key)
+            att = await self._ensure_cover_attachment(peer_id, key)
             if att:
                 attachments.append(att)
         # Картинки-примеры отдельным сообщением — не пропадают при снятии кнопок с текста.
@@ -4862,6 +4864,8 @@ class VKBotApp:
                 attachment=",".join(attachments),
                 replace_nav=False,
             )
+        else:
+            logger.warning("VK raffle review photos missing peer_id=%s", peer_id)
         self._remember_raffle_attachment(peer_id, None)
         await self._send_text(
             peer_id,
