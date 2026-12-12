@@ -782,6 +782,24 @@ def test_db_schema():
     print("db schema indices: OK")
 
 
+def test_vk_manager_dialog_link():
+    from pathlib import Path
+
+    from bot.vk.config import VK_MANAGER_DIALOG_URL, resolve_vk_manager_link
+
+    assert VK_MANAGER_DIALOG_URL == "https://vk.ru/im/convo/174719462"
+    assert resolve_vk_manager_link("") == VK_MANAGER_DIALOG_URL
+    assert resolve_vk_manager_link("https://vk.com/") == VK_MANAGER_DIALOG_URL
+    assert resolve_vk_manager_link("https://vk.com") == VK_MANAGER_DIALOG_URL
+    assert resolve_vk_manager_link("https://vk.ru/") == VK_MANAGER_DIALOG_URL
+    custom = "https://vk.ru/im/convo/174719462?tab=all"
+    assert resolve_vk_manager_link(custom) == custom
+    src = Path("bot/vk/app.py").read_text(encoding="utf-8")
+    assert "link=manager_link or \"https://vk.com\"" not in src
+    assert "VK_MANAGER_DIALOG_URL" in src
+    print("vk manager dialog link: OK")
+
+
 def test_vk_message_item_has_photo():
     from pathlib import Path
 
@@ -1856,6 +1874,7 @@ async def main():
     test_mailing_photo_paths()
     test_mailing_followup_expires_after_show_start()
     test_db_schema()
+    test_vk_manager_dialog_link()
     test_vk_message_item_has_photo()
     test_residents_format()
     test_vk_residents_deeplink_back_button()

@@ -65,6 +65,7 @@ standup/
 | `BOT_TOKEN` | Токен Telegram-бота (от @BotFather) |
 | `CSV_URL` | Публичная ссылка на CSV из Google Таблицы |
 | `MANAGER_LINK` | Ссылка на менеджера в Telegram |
+| `VK_MANAGER_LINK` | Диалог с Ариной во VK (`https://vk.ru/im/convo/174719462`). Пустое или `https://vk.com/` подменяется на этот диалог, иначе кнопка открывает ленту. |
 | `CHANNEL_LINK` | Ссылка на канал анонсов |
 | `MANAGER_PHONE` | Телефон менеджера |
 | `DB_PATH` | Путь к файлу базы данных |

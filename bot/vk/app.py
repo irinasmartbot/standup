@@ -64,7 +64,7 @@ from bot.vk import booking as vk_booking
 from bot.vk import my_bookings as vk_mb
 from bot.vk import raffle as vk_raffle
 from bot.vk.client import VKAPIError, VKClient
-from bot.vk.config import VKSettings
+from bot.vk.config import VKSettings, VK_MANAGER_DIALOG_URL
 from bot.vk.event_texts import best_event_text as _best_event_text_vk
 from bot.vk.event_texts import event_card_text as _event_text
 from bot.vk.event_texts import hitloto_event_text as _hitloto_event_text_vk
@@ -927,7 +927,11 @@ def _best_carousel_keyboard(
     if payment_url:
         kb.button("Купить билет", link=payment_url, color="primary")
     else:
-        kb.button("Задать вопрос менеджеру", link=manager_link or "https://vk.com", color="primary")
+        kb.button(
+            "Задать вопрос менеджеру",
+            link=manager_link or VK_MANAGER_DIALOG_URL,
+            color="primary",
+        )
 
     nav_count = 0
     if index > 0:

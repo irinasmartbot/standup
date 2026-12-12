@@ -37,6 +37,24 @@ def _as_int(value: str | None) -> int | None:
         return None
 
 
+# Диалог с Ариной. Пустой / «https://vk.com/» открывает ленту, не чат.
+VK_MANAGER_DIALOG_URL = "https://vk.ru/im/convo/174719462"
+_VK_HOME_URLS = {
+    "https://vk.com",
+    "http://vk.com",
+    "https://vk.ru",
+    "http://vk.ru",
+}
+
+
+def resolve_vk_manager_link(raw: str | None) -> str:
+    """Кнопка менеджера: диалог Арины, если ссылка пустая или на главную VK."""
+    link = (raw or "").strip()
+    if not link or link.rstrip("/").lower() in _VK_HOME_URLS:
+        return VK_MANAGER_DIALOG_URL
+    return link
+
+
 @dataclass(frozen=True)
 class VKSettings:
     enabled: bool
@@ -63,7 +81,7 @@ def load_vk_settings() -> VKSettings:
         # 5.199 стабилен для Long Poll; format_data всё равно пробуем (с fallback).
         api_version=os.getenv("VK_API_VERSION", "5.199").strip() or "5.199",
         admin_peer_id=_as_int(os.getenv("VK_ADMIN_PEER_ID")),
-        manager_link=os.getenv("VK_MANAGER_LINK", "https://vk.com/").strip(),
+        manager_link=resolve_vk_manager_link(os.getenv("VK_MANAGER_LINK")),
         community_link=os.getenv("VK_COMMUNITY_LINK", "https://vk.com/").strip(),
         paid_booking_link=os.getenv("VK_PAID_BOOKING_LINK", "").strip(),
         system_images_cache=os.getenv(
