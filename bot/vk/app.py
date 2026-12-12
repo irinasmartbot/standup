@@ -1397,6 +1397,7 @@ class VKBotApp:
         attachment: str | None = None,
         replace_nav: bool = True,
         force_new: bool = False,
+        dont_parse_links: bool = False,
     ) -> int | None:
         if _keyboard_is_main_menu(keyboard):
             replace_nav = False
@@ -1462,6 +1463,7 @@ class VKBotApp:
                 text,
                 keyboard=keyboard,
                 attachment=attachment,
+                dont_parse_links=dont_parse_links,
             )
         except Exception as exc:
             if not attachment:
@@ -1475,7 +1477,12 @@ class VKBotApp:
                 peer_id,
                 attachment,
             )
-            message_id = await self.client.send_message(peer_id, text, keyboard=keyboard)
+            message_id = await self.client.send_message(
+                peer_id,
+                text,
+                keyboard=keyboard,
+                dont_parse_links=dont_parse_links,
+            )
         if clear_id:
             try:
                 await asyncio.sleep(0.25)
@@ -4861,6 +4868,7 @@ class VKBotApp:
             vk_raffle.REVIEW_TEXT,
             keyboard=vk_raffle.review_keyboard(),
             replace_nav=False,
+            dont_parse_links=True,
         )
 
     async def _send_raffle_screen_wait(self, peer_id: int) -> int | None:

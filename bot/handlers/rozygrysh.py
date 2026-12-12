@@ -26,12 +26,12 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.utils.media_group import MediaGroupBuilder
 
 from bot.config import (
-    AFISHA_REVIEW_URL,
     CHANNEL_LINK,
     CHANNEL_USERNAME,
     MANAGER_LINK,
     MANAGER_PHONE,
     MODERATION_CHAT_ID,
+    RAFFLE_REVIEW_TEXT,
     ROZYGRYSH_SKIP_SUB_CHECK,
     ROZYGRYSH_SKIP_SUB_USERNAMES,
     ROZYGRYSH_STICKER_FILE_ID,
@@ -178,14 +178,7 @@ POST_TEXT = (
     "<i>*запрещено в РФ</i>"
 )
 
-REVIEW_TEXT = (
-    f"Оставляем отзыв по ссылке:\n{AFISHA_REVIEW_URL}\n\n"
-    "И обязательно нажать на вот эти кнопочки как на фото 😻\n\n"
-    "Затем нажимайте кнопку ниже, отправляйте скрин отзыва <b>одним фото</b> "
-    "и выбирайте любую дату 😻\n\n"
-    "🎟️ После выбора даты билеты переносу не подлежат\n"
-    "🎫 За 1 отзыв полагается 1 билет"
-)
+REVIEW_TEXT = RAFFLE_REVIEW_TEXT
 
 PAID_BOOKING_LINK = "https://telegram.me/StandUp_Show_bot?start=afisha_plat"
 

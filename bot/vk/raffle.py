@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from bot.config import AFISHA_REVIEW_URL, SITE_URL
+from bot.config import RAFFLE_REVIEW_TEXT, SITE_URL
 from bot.db.crud import (
     get_active_raffle_booking,
     get_pending_raffle_submission,
@@ -80,14 +80,7 @@ POST_TEXT = (
     "<i>*запрещено в РФ</i>"
 )
 
-REVIEW_TEXT = (
-    f"<b>Оставляем отзыв</b> по ссылке:\n{AFISHA_REVIEW_URL}\n\n"
-    "И <b>обязательно</b> нажать на вот эти кнопочки как на фото 😻\n\n"
-    "Затем нажимайте кнопку ниже, отправляйте скрин отзыва <b>одним фото</b> "
-    "и выбирайте любую дату 😻\n\n"
-    "🎟️ После выбора даты билеты <b>переносу не подлежат</b>\n"
-    "🎫 За 1 отзыв полагается <b>1 билет</b>"
-)
+REVIEW_TEXT = RAFFLE_REVIEW_TEXT
 
 POST_REJECT_TEXT = (
     "К сожалению скрин <b>не прошел модерацию</b>. 😔\n\n"

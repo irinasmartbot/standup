@@ -1499,6 +1499,37 @@ def test_vk_certificate_flow():
     print("vk certificate flow: OK")
 
 
+def test_raffle_review_links():
+    from pathlib import Path
+
+    from bot.config import (
+        AFISHA_REVIEW_URL_BEST,
+        AFISHA_REVIEW_URL_ELKA,
+        AFISHA_REVIEW_URL_HITLOTO,
+        RAFFLE_REVIEW_TEXT,
+    )
+    from bot.vk.raffle import REVIEW_TEXT as vk_review
+
+    assert vk_review == RAFFLE_REVIEW_TEXT
+    assert "<b>Оставляем отзыв по ссылке шоу BEST:</b>" in RAFFLE_REVIEW_TEXT
+    assert "<b>Оставляем отзыв по ссылке шоу ХитЛото:</b>" in RAFFLE_REVIEW_TEXT
+    assert "<b>Оставляем отзыв по ссылке шоу Ёлка для взрослых:</b>" in RAFFLE_REVIEW_TEXT
+    assert "<b>одним фото</b>" in RAFFLE_REVIEW_TEXT
+    assert AFISHA_REVIEW_URL_BEST in RAFFLE_REVIEW_TEXT
+    assert AFISHA_REVIEW_URL_HITLOTO in RAFFLE_REVIEW_TEXT
+    assert AFISHA_REVIEW_URL_ELKA in RAFFLE_REVIEW_TEXT
+    tg_src = Path("bot/handlers/rozygrysh.py").read_text(encoding="utf-8")
+    assert "REVIEW_TEXT = RAFFLE_REVIEW_TEXT" in tg_src
+    start = tg_src.find("async def rz_review")
+    end = tg_src.find("async def _arm_screenshot_wait")
+    assert "disable_web_page_preview=True" in tg_src[start:end]
+    vk_src = Path("bot/vk/app.py").read_text(encoding="utf-8")
+    assert "dont_parse_links=True" in vk_src
+    client_src = Path("bot/vk/client.py").read_text(encoding="utf-8")
+    assert "dont_parse_links" in client_src
+    print("raffle review links: OK")
+
+
 def test_vk_raffle_screenshot_avoids_tg_handler_import():
     from pathlib import Path
 
@@ -1895,6 +1926,7 @@ async def main():
     test_vk_new_stata_all_flow()
     test_vk_start_menu_flow()
     test_vk_certificate_flow()
+    test_raffle_review_links()
     test_vk_raffle_screenshot_avoids_tg_handler_import()
     test_residents_reminder_24h_text()
     test_elka_rehearsal_mailing_and_ticket()

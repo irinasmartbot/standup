@@ -69,9 +69,27 @@ HELP_CHAT_ID = os.getenv("HELP_CHAT_ID", "-1002342467016")
 # Отдельный чат для алертов (падение сервисов, необработанные ошибки).
 TECH_CHAT_ID = os.getenv("TECH_CHAT_ID", "").strip()
 CHANNEL_USERNAME = os.getenv("CHANNEL_USERNAME", "MoscowStandupShow")
-AFISHA_REVIEW_URL = os.getenv(
+AFISHA_REVIEW_URL_BEST = os.getenv(
     "AFISHA_REVIEW_URL",
     "https://afisha.yandex.ru/moscow/standup/stand-up-ot-komikov-iz-tv-i-youtube-proektov?source=rubric",
+).strip()
+AFISHA_REVIEW_URL_HITLOTO = os.getenv(
+    "AFISHA_REVIEW_URL_HITLOTO",
+    "https://afisha.yandex.ru/moscow/standup/muzykalnoe-loto-v-moskve-so-stendap-komikom",
+).strip()
+AFISHA_REVIEW_URL_ELKA = os.getenv(
+    "AFISHA_REVIEW_URL_ELKA",
+    "https://afisha.yandex.ru/moscow/party/iolka-dlia-vzroslykh-escobar",
+).strip()
+AFISHA_REVIEW_URL = AFISHA_REVIEW_URL_BEST
+RAFFLE_REVIEW_TEXT = (
+    f"<b>Оставляем отзыв по ссылке шоу BEST:</b>\n{AFISHA_REVIEW_URL_BEST}\n\n"
+    f"<b>Оставляем отзыв по ссылке шоу ХитЛото:</b>\n{AFISHA_REVIEW_URL_HITLOTO}\n\n"
+    f"<b>Оставляем отзыв по ссылке шоу Ёлка для взрослых:</b>\n{AFISHA_REVIEW_URL_ELKA}\n\n"
+    "И обязательно нажать на вот эти кнопочки как на фото 😻\n\n"
+    "Затем нажимайте кнопку ниже, отправляйте скрин отзыва <b>одним фото</b> и выбирайте любую дату 😻\n\n"
+    "🎟 После выбора даты билеты переносу не подлежат\n"
+    "🎫 За 1 отзыв полагается 1 билет"
 )
 ROZYGRYSH_STICKER_FILE_ID = os.getenv("ROZYGRYSH_STICKER_FILE_ID", "")
 SITE_URL = os.getenv("SITE_URL", "https://MoscowStandUpshow.ru")

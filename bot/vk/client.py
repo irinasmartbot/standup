@@ -337,6 +337,7 @@ class VKClient:
         keyboard: str | None = None,
         attachment: str | None = None,
         format_data: str | None = None,
+        dont_parse_links: bool = False,
     ) -> int:
         from bot.vk.formatting import prepare_vk_message
 
@@ -350,6 +351,8 @@ class VKClient:
             params["keyboard"] = keyboard
         if attachment:
             params["attachment"] = attachment
+        if dont_parse_links:
+            params["dont_parse_links"] = 1
         fd = format_data if format_data is not None else auto_format
         if fd:
             params["format_data"] = fd
