@@ -1511,13 +1511,23 @@ def test_raffle_review_links():
     from bot.vk.raffle import REVIEW_TEXT as vk_review
 
     assert vk_review == RAFFLE_REVIEW_TEXT
-    assert "<b>Оставляем отзыв по ссылке шоу BEST:</b>" in RAFFLE_REVIEW_TEXT
-    assert "<b>Оставляем отзыв по ссылке шоу ХитЛото:</b>" in RAFFLE_REVIEW_TEXT
-    assert "<b>Оставляем отзыв по ссылке шоу Ёлка для взрослых:</b>" in RAFFLE_REVIEW_TEXT
+    assert (
+        "<b>Оставляем отзыв по ссылке, в зависимости от того, на каком шоу были 😊:</b>"
+        in RAFFLE_REVIEW_TEXT
+    )
+    assert f'<a href="{AFISHA_REVIEW_URL_BEST}"><b>Стендап BEST</b></a>' in RAFFLE_REVIEW_TEXT
+    assert f'<a href="{AFISHA_REVIEW_URL_HITLOTO}"><b>ХитЛото</b></a>' in RAFFLE_REVIEW_TEXT
+    assert f'<a href="{AFISHA_REVIEW_URL_ELKA}"><b>Ёлка для взрослых</b></a>' in RAFFLE_REVIEW_TEXT
     assert "<b>одним фото</b>" in RAFFLE_REVIEW_TEXT
-    assert AFISHA_REVIEW_URL_BEST in RAFFLE_REVIEW_TEXT
-    assert AFISHA_REVIEW_URL_HITLOTO in RAFFLE_REVIEW_TEXT
-    assert AFISHA_REVIEW_URL_ELKA in RAFFLE_REVIEW_TEXT
+    assert "Оставляем отзыв по ссылке шоу BEST:" not in RAFFLE_REVIEW_TEXT
+    from bot.vk.formatting import prepare_vk_message
+
+    plain, fmt = prepare_vk_message(RAFFLE_REVIEW_TEXT)
+    assert "Стендап BEST" in plain
+    assert "ХитЛото" in plain
+    assert "Ёлка для взрослых" in plain
+    assert "afisha.yandex.ru" not in plain
+    assert fmt and ("bold" in fmt) and ("url" in fmt)
     tg_src = Path("bot/handlers/rozygrysh.py").read_text(encoding="utf-8")
     assert "REVIEW_TEXT = RAFFLE_REVIEW_TEXT" in tg_src
     start = tg_src.find("async def rz_review")

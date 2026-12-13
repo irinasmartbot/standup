@@ -83,9 +83,10 @@ AFISHA_REVIEW_URL_ELKA = os.getenv(
 ).strip()
 AFISHA_REVIEW_URL = AFISHA_REVIEW_URL_BEST
 RAFFLE_REVIEW_TEXT = (
-    f"<b>Оставляем отзыв по ссылке шоу BEST:</b>\n{AFISHA_REVIEW_URL_BEST}\n\n"
-    f"<b>Оставляем отзыв по ссылке шоу ХитЛото:</b>\n{AFISHA_REVIEW_URL_HITLOTO}\n\n"
-    f"<b>Оставляем отзыв по ссылке шоу Ёлка для взрослых:</b>\n{AFISHA_REVIEW_URL_ELKA}\n\n"
+    "<b>Оставляем отзыв по ссылке, в зависимости от того, на каком шоу были 😊:</b>\n\n"
+    f'<a href="{AFISHA_REVIEW_URL_BEST}"><b>Стендап BEST</b></a>\n'
+    f'<a href="{AFISHA_REVIEW_URL_HITLOTO}"><b>ХитЛото</b></a>\n'
+    f'<a href="{AFISHA_REVIEW_URL_ELKA}"><b>Ёлка для взрослых</b></a>\n\n'
     "И обязательно нажать на вот эти кнопочки как на фото 😻\n\n"
     "Затем нажимайте кнопку ниже, отправляйте скрин отзыва <b>одним фото</b> и выбирайте любую дату 😻\n\n"
     "🎟 После выбора даты билеты переносу не подлежат\n"

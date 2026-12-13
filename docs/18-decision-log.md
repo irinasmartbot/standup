@@ -41,10 +41,10 @@
 Связано с: TG/VK «Билет за отзыв»
 
 Контекст:
-Нужно давать ссылки на отзыв по BEST, Хитлото и ёлке, без карточек-превью.
+Нужно давать ссылки на отзыв по BEST, Хитлото и ёлке, без карточек-превью, URL спрятаны в жирные названия.
 
 Решение:
-Один текст `RAFFLE_REVIEW_TEXT` в TG и VK. Telegram — `disable_web_page_preview`. VK — `dont_parse_links=1`.
+Один текст `RAFFLE_REVIEW_TEXT` в TG и VK: `<a href><b>название</b></a>`. Telegram — `disable_web_page_preview`. VK — `dont_parse_links=1`.
 
 Проверка:
 `test_raffle_review_links`.
