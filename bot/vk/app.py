@@ -4860,7 +4860,7 @@ class VKBotApp:
         if attachments:
             await self._send_text(
                 peer_id,
-                "Пример, какие кнопочки нажать на отзыве 👇",
+                "Пример, какие кнопочки нажать на отзыве 👆",
                 attachment=",".join(attachments),
                 replace_nav=False,
             )
