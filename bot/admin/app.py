@@ -3409,6 +3409,7 @@ def _analytics_tab(report: dict, filters: dict) -> str:
         "standup_rozygr": "вход розыгрыш",
         "standup_book": "вход бронь",
         "offline_gift": "вход подарок на шоу",
+        "get_gift": "вход сертификат с карточки",
         "quick_booking": "вход быстрая бронь",
         "afisha_plat": "вход платный BEST",
         "booking_best": "вход BEST без меню",
@@ -3440,7 +3441,7 @@ def _analytics_tab(report: dict, filters: dict) -> str:
         "</summary>"
         '<div class="details-body">'
         '<p class="muted" style="margin:0 0 10px">'
-        "Только вход через «Начать»/старт и рабочие ссылки: бронь, розыгрыш, подарок на шоу. "
+        "Только вход через «Начать»/старт и рабочие ссылки: бронь, розыгрыш, подарок на шоу, сертификат с карточки. "
         "Дубли mini-app (booking/raffle) сведены к одной строке."
         "</p>"
         '<div class="table-wrap"><table><thead><tr>'

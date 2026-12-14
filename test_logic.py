@@ -1196,6 +1196,52 @@ def test_tg_platka_start():
     print("tg platka start: OK")
 
 
+def test_card_gift_start():
+    from pathlib import Path
+
+    from aiogram.enums import ChatMemberStatus
+
+    from bot.handlers.card_gift import (
+        CARD_GIFT_START,
+        GREETING_TEXT,
+        NOT_SUBSCRIBED_TEXT,
+        READY_TEXT,
+        counts_as_subscribed,
+        ready_kb,
+        subscribe_kb,
+    )
+
+    assert CARD_GIFT_START == "get_gift"
+    assert "электронный сертификат" in GREETING_TEXT
+    assert "не вижу подписку" in NOT_SUBSCRIBED_TEXT
+    assert "Анастасии" in READY_TEXT
+    assert counts_as_subscribed(ChatMemberStatus.MEMBER)
+    assert counts_as_subscribed(ChatMemberStatus.ADMINISTRATOR)
+    assert not counts_as_subscribed(ChatMemberStatus.LEFT)
+    assert not counts_as_subscribed(ChatMemberStatus.KICKED)
+
+    sub_rows = subscribe_kb().inline_keyboard
+    assert sub_rows[0][0].text == "Подписаться на канал"
+    assert "MoscowStandupShow" in sub_rows[0][0].url
+    assert sub_rows[1][0].text == "Проверить подписку"
+    assert sub_rows[1][0].callback_data == "card_sub_check"
+
+    claim = ready_kb().inline_keyboard[0][0]
+    assert claim.text == "Забрать подарок"
+    assert claim.url == "https://t.me/Nastya_Stand_Up"
+
+    start_src = Path("bot/handlers/start.py").read_text(encoding="utf-8")
+    card_at = start_src.find('payload_key == "get_gift"')
+    gift_at = start_src.find('{"offline_gift", "gift", "podarok"}')
+    assert card_at != -1 and gift_at != -1 and card_at < gift_at
+    handler_src = Path("bot/handlers/card_gift.py").read_text(encoding="utf-8")
+    assert "ROZYGRYSH_SKIP_SUB_CHECK" not in handler_src
+    assert "include_router(card_gift.router)" in Path("main.py").read_text(encoding="utf-8")
+    analytics_src = Path("bot/db/analytics.py").read_text(encoding="utf-8")
+    assert "THEN 'get_gift'" in analytics_src
+    print("card gift start: OK")
+
+
 def test_offline_gift_stale_event_recovery():
     from unittest.mock import patch
 
@@ -1931,6 +1977,7 @@ async def main():
     test_vk_platka_flow()
     test_booking_best_deeplink()
     test_tg_platka_start()
+    test_card_gift_start()
     test_offline_gift_stale_event_recovery()
     test_vk_raffle_vs_show_gift_routing()
     test_vk_chek_list_flow()

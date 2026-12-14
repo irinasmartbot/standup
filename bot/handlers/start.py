@@ -548,6 +548,12 @@ async def start(message: Message, state: FSMContext, command: CommandObject):
         await send_raffle_start(message, state)
         return
 
+    if payload_key == "get_gift":
+        from bot.handlers.card_gift import send_card_gift_start
+
+        await send_card_gift_start(message)
+        return
+
     if payload_key in {"offline_gift", "gift", "podarok"}:
         from bot.handlers.tg_offline_gift import send_guest_start
 
