@@ -28,6 +28,7 @@ from bot.db.crud import (
     get_card_gift_pending,
     get_card_gift_submission,
     release_card_gift_photo,
+    save_card_gift_certificate,
     save_card_gift_moderation_message,
 )
 from bot.utils.ticket import now_msk
@@ -545,6 +546,17 @@ async def card_mod_reply(message: Message) -> None:
     )
 
 
+def _certificate_file(message: Message) -> tuple[str, str] | None:
+    if message.photo:
+        return message.photo[-1].file_id, "photo"
+    document = message.document
+    if not document:
+        return None
+    mime = document.mime_type or ""
+    kind = "photo" if mime.startswith("image/") else "file"
+    return document.file_id, kind
+
+
 async def _deliver_certificate(message: Message, row: dict) -> None:
     telegram_id = row.get("telegram_id")
     if not telegram_id:
@@ -563,6 +575,9 @@ async def _deliver_certificate(message: Message, row: dict) -> None:
             "Не удалось отправить сертификат клиенту. Пришлите его ответом на карточку ещё раз."
         )
         return
+    cert = _certificate_file(message)
+    if cert:
+        save_card_gift_certificate(int(row["id"]), cert[0], cert[1])
     updated = finish_card_gift_submission(int(row["id"]), "sent")
     if not updated:
         await message.reply("Сертификат ушёл клиенту, но заявку не удалось закрыть.")

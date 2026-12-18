@@ -1255,6 +1255,11 @@ def test_card_gift_start():
     handler_src = Path("bot/handlers/card_gift.py").read_text(encoding="utf-8")
     assert "ROZYGRYSH_SKIP_SUB_CHECK" not in handler_src
     assert "include_router(card_gift.router)" in Path("main.py").read_text(encoding="utf-8")
+    admin_src = Path("bot/admin/app.py").read_text(encoding="utf-8")
+    assert "Карточка подарка" in admin_src
+    assert "/admin/card-gift-photo/" in admin_src
+    assert "/admin/card-gift-cert/" in admin_src
+    assert "save_card_gift_certificate" in handler_src
     analytics_src = Path("bot/db/analytics.py").read_text(encoding="utf-8")
     assert "THEN 'get_gift'" in analytics_src
     print("card gift start: OK")
