@@ -1206,7 +1206,10 @@ def test_card_gift_start():
         GREETING_TEXT,
         NOT_SUBSCRIBED_TEXT,
         READY_TEXT,
+        classify_guest_photo,
         counts_as_subscribed,
+        moderation_caption,
+        moderation_kb,
         ready_kb,
         subscribe_kb,
     )
@@ -1214,7 +1217,9 @@ def test_card_gift_start():
     assert CARD_GIFT_START == "get_gift"
     assert "электронный сертификат" in GREETING_TEXT
     assert "не вижу подписку" in NOT_SUBSCRIBED_TEXT
-    assert "Анастасии" in READY_TEXT
+    assert "Нажмите кнопку ниже и пришлите фото" in READY_TEXT
+    assert "После проверки вам будет отправлен электронный сертификат" in READY_TEXT
+    assert "Анастасии" not in READY_TEXT
     assert counts_as_subscribed(ChatMemberStatus.MEMBER)
     assert counts_as_subscribed(ChatMemberStatus.ADMINISTRATOR)
     assert not counts_as_subscribed(ChatMemberStatus.LEFT)
@@ -1228,7 +1233,20 @@ def test_card_gift_start():
 
     claim = ready_kb().inline_keyboard[0][0]
     assert claim.text == "Забрать подарок"
-    assert claim.url == "https://t.me/Nastya_Stand_Up"
+    assert not claim.url
+    assert claim.callback_data == "cg_photo"
+    assert classify_guest_photo(is_album=True, has_photo=True, mime="image/jpeg") == "album"
+    assert classify_guest_photo(is_album=False, has_photo=True, mime=None) == "photo"
+    assert classify_guest_photo(is_album=False, has_photo=False, mime="image/png") == "photo"
+    assert classify_guest_photo(is_album=False, has_photo=False, mime="application/pdf") == "not_image"
+    caption = moderation_caption(
+        {"id": 7, "full_name": "Анна", "username": "anna", "telegram_id": 42}
+    )
+    assert "КАРТОЧКУ ПОДАРКА" in caption
+    assert "Заявка #7" in caption
+    labels = [button.text for row in moderation_kb(7).inline_keyboard for button in row]
+    assert labels == ["ОТКЛОНИТЬ без комментария", "ОТКЛОНИТЬ с комментарием"]
+    assert "ПРИНЯТЬ" not in " ".join(labels)
 
     start_src = Path("bot/handlers/start.py").read_text(encoding="utf-8")
     card_at = start_src.find('payload_key == "get_gift"')

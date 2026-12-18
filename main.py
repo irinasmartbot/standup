@@ -13,7 +13,7 @@ from aiogram.types import ErrorEvent
 from bot.config import MODERATION_CHAT_ID, TECH_CHAT_ID, bot, dp
 from bot.db.models import init_db
 from bot.db.analytics import ensure_analytics_tables
-from bot.db.crud import ensure_help_tables, ensure_offline_gift_tables, ensure_raffle_tables
+from bot.db.crud import ensure_help_tables, ensure_offline_gift_tables, ensure_raffle_tables, ensure_card_gift_tables
 from bot.handlers import start, formats, booking, residents, rozygrysh, offline_gift, manager_stata, certificate, tg_offline_gift, card_gift
 from bot.handlers import mailing_callbacks, fallback, tech_ops
 from bot.db.mailing import ensure_mailing_tables
@@ -87,6 +87,7 @@ async def on_unhandled_error(event: ErrorEvent):
 async def main():
     init_db()
     ensure_raffle_tables()
+    ensure_card_gift_tables()
     ensure_help_tables()
     ensure_offline_gift_tables()
     ensure_analytics_tables()
