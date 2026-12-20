@@ -262,6 +262,14 @@ def _event_dt_key(date_str: str, time_str: str):
     return datetime.min
 
 
+def _booking_show_sort_key(booking: dict):
+    """Calendar date+time, not DD.MM.YYYY as text (else 25.11 jumps ahead of 21.12)."""
+    return (
+        _event_dt_key(booking.get("event_date") or "", booking.get("event_time") or ""),
+        str(booking.get("id") or ""),
+    )
+
+
 def _format_label(fmt: str) -> str:
     return FORMAT_LABELS.get(fmt, fmt or "")
 
@@ -672,9 +680,9 @@ def build_dashboard(rows: list[dict]) -> dict:
 
     for event in events.values():
         event["bookings"].sort(key=lambda b: (b["changed_at"], str(b["id"])), reverse=True)
-    bookings.sort(key=lambda b: (b["event_date"], b["event_time"], str(b["id"])), reverse=True)
+    bookings.sort(key=_booking_show_sort_key, reverse=True)
     for user in users.values():
-        user["bookings"].sort(key=lambda b: (b["event_date"], b["event_time"], str(b["id"])), reverse=True)
+        user["bookings"].sort(key=_booking_show_sort_key, reverse=True)
     totals["events"] = len(events)
     return {"events": list(events.values()), "bookings": bookings, "users": users, "totals": totals}
 
@@ -2302,11 +2310,7 @@ def _user_reminders_html(bookings: list[dict]) -> str:
     if not relevant:
         return '<p class="muted">Нет актуальных броней для напоминаний.</p>'
 
-    relevant = sorted(
-        relevant,
-        key=lambda b: (b.get("event_date") or "", b.get("event_time") or ""),
-        reverse=True,
-    )
+    relevant = sorted(relevant, key=_booking_show_sort_key, reverse=True)
     lines = []
     for booking in relevant:
         fmt = _format_label(booking.get("format") or "")
@@ -2667,14 +2671,7 @@ def _user_send_ticket_html(
     if not eligible:
         return ""
 
-    def _sort_key(b: dict):
-        return (
-            b.get("event_date") or "",
-            b.get("event_time") or "",
-            str(b.get("id") or ""),
-        )
-
-    eligible = sorted(eligible, key=_sort_key, reverse=True)
+    eligible = sorted(eligible, key=_booking_show_sort_key, reverse=True)
     options = []
     for b in eligible:
         status = b.get("status") or ""
@@ -2723,14 +2720,7 @@ def _user_tickets_html(
     if not tickets:
         return '<p class="muted">Полученных билетов пока нет.</p>'
 
-    def _sort_key(b: dict):
-        return (
-            b.get("event_date") or "",
-            b.get("event_time") or "",
-            str(b.get("id") or ""),
-        )
-
-    tickets = sorted(tickets, key=_sort_key, reverse=True)
+    tickets = sorted(tickets, key=_booking_show_sort_key, reverse=True)
     status_labels = {
         "confirmed": "получен",
         "cancelled": "отменён",
