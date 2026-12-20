@@ -29,6 +29,10 @@ data/telegram_transport_summary.txt
 !фото/tickets/
 !фото/tickets/*.png
 !фото/tickets/*.jpg
+!docs/guides/
+!docs/guides/**/*.png
+!docs/guides/**/*.jpg
+!docs/guides/**/*.jpeg
 data/ticket_cat_index.json
 
 # Шрифты билета лежат на сервере и в git не входят. git clean их не удаляет.

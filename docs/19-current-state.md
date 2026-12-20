@@ -62,6 +62,8 @@
 
 Карта документации: `docs/00-overview.md`.
 
+Инструкция рассылки: `docs/guides/mailing-compose-test.md`.
+
 Проектный паспорт: `docs/project-passport.md`.
 
 Регламент агентов: `docs/agent-regulation.md`.

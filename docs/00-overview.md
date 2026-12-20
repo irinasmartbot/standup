@@ -19,6 +19,7 @@
 - `docs/vk_mvp.md` — MVP по VK-направлению.
 - `docs/flows/proverka_materiala.md` — пользовательский flow проверки материала.
 - `docs/flows/certificates.md` — обычный сертификат: реестр сайта, бронь, напоминание и стата.
+- [Инструкция: рассылка](guides/mailing-compose-test.md) — вкладка «Рассылка»: ручной текст, картинка, счётчик, тест себе в Telegram и VK, затем запуск.
 - `docs/technical-audit-2026-07-24.md` — технический аудит, P0/P1/P2 находки и план стабилизации.
 - `docs/telegram-relay.md` — SSH-туннель для точечного доступа к Telegram Bot API через зарубежный VPS.
 
