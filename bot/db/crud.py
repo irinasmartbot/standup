@@ -3187,6 +3187,7 @@ def anonymize_user(user_id: int) -> dict:
 
     uid = int(user_id)
     ensure_pdn_consent_columns()
+    ensure_card_gift_tables()
     with _pg_connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -3277,6 +3278,40 @@ def anonymize_user(user_id: int) -> dict:
                 ),
             )
             result["raffle_scrubbed"] = cur.rowcount or 0
+            cur.execute(
+                """
+                UPDATE card_gift_submissions
+                SET telegram_id = CASE
+                        WHEN telegram_id IS NOT NULL THEN %s
+                        ELSE telegram_id
+                    END,
+                    vk_id = CASE
+                        WHEN vk_id IS NOT NULL AND telegram_id IS NULL THEN %s
+                        ELSE NULL
+                    END,
+                    username = NULL,
+                    full_name = 'Удалён',
+                    photo_file_id = CASE
+                        WHEN photo_file_id IS NOT NULL THEN 'deleted'
+                        ELSE NULL
+                    END,
+                    certificate_file_id = CASE
+                        WHEN certificate_file_id IS NOT NULL THEN 'deleted'
+                        ELSE NULL
+                    END
+                WHERE (%s::bigint IS NOT NULL AND telegram_id = %s)
+                   OR (%s::bigint IS NOT NULL AND vk_id = %s)
+                """,
+                (
+                    sentinel_id,
+                    sentinel_id,
+                    telegram_id,
+                    telegram_id,
+                    vk_id,
+                    vk_id,
+                ),
+            )
+            result["card_gift_scrubbed"] = cur.rowcount or 0
 
             cur.execute(
                 """
@@ -3362,3 +3397,348 @@ def anonymize_user(user_id: int) -> dict:
         conn.commit()
     result["ok"] = True
     return result
+
+
+def ensure_card_gift_tables() -> None:
+    """Заявки акции «карточка → электронный сертификат». Postgres only."""
+    if not _use_postgres():
+        return
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS card_gift_submissions (
+                    id BIGSERIAL PRIMARY KEY,
+                    telegram_id BIGINT,
+                    vk_id BIGINT,
+                    username TEXT,
+                    full_name TEXT,
+                    status TEXT NOT NULL DEFAULT 'awaiting'
+                        CHECK (status IN ('awaiting', 'pending', 'rejected', 'sent')),
+                    photo_file_id TEXT,
+                    moderation_chat_id BIGINT,
+                    moderation_message_id BIGINT,
+                    reject_reason TEXT,
+                    certificate_file_id TEXT,
+                    certificate_kind TEXT,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    reviewed_at TIMESTAMPTZ,
+                    CHECK (telegram_id IS NOT NULL OR vk_id IS NOT NULL)
+                )
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE card_gift_submissions
+                ADD COLUMN IF NOT EXISTS certificate_file_id TEXT
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE card_gift_submissions
+                ADD COLUMN IF NOT EXISTS certificate_kind TEXT
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_card_gift_tg_status
+                ON card_gift_submissions (telegram_id, status)
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_card_gift_mod_msg
+                ON card_gift_submissions (moderation_message_id)
+                """
+            )
+        conn.commit()
+
+
+_CARD_GIFT_SELECT = """
+SELECT id, telegram_id, vk_id, username, full_name, status,
+       photo_file_id, moderation_chat_id, moderation_message_id, reject_reason,
+       certificate_file_id, certificate_kind
+FROM card_gift_submissions
+"""
+
+
+def _card_gift_row(row) -> dict | None:
+    if not row:
+        return None
+
+    def _at(index):
+        return row[index] if len(row) > index else None
+
+    telegram_id = _at(1)
+    vk_id = _at(2)
+    moderation_chat_id = _at(7)
+    moderation_message_id = _at(8)
+    return {
+        "id": int(row[0]),
+        "telegram_id": int(telegram_id) if telegram_id is not None else None,
+        "vk_id": int(vk_id) if vk_id is not None else None,
+        "username": _at(3) or "",
+        "full_name": _at(4) or "",
+        "status": _at(5),
+        "photo_file_id": _at(6),
+        "moderation_chat_id": int(moderation_chat_id) if moderation_chat_id is not None else None,
+        "moderation_message_id": int(moderation_message_id) if moderation_message_id is not None else None,
+        "reject_reason": _at(9),
+        "certificate_file_id": _at(10),
+        "certificate_kind": _at(11),
+    }
+
+
+def get_card_gift_pending(telegram_id: int) -> dict | None:
+    if not _use_postgres() or not telegram_id:
+        return None
+    ensure_card_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                _CARD_GIFT_SELECT
+                + """
+                WHERE telegram_id = %s AND status = 'pending'
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (int(telegram_id),),
+            )
+            return _card_gift_row(cur.fetchone())
+
+
+def get_card_gift_awaiting(telegram_id: int) -> dict | None:
+    if not _use_postgres() or not telegram_id:
+        return None
+    ensure_card_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                _CARD_GIFT_SELECT
+                + """
+                WHERE telegram_id = %s AND status = 'awaiting'
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (int(telegram_id),),
+            )
+            return _card_gift_row(cur.fetchone())
+
+
+def arm_card_gift_awaiting(*, telegram_id: int, username: str, full_name: str) -> str:
+    """Ждём одно фото. 'pending' если карточка уже у модератора."""
+    if not _use_postgres() or not telegram_id:
+        return "unavailable"
+    ensure_card_gift_tables()
+    if get_card_gift_pending(telegram_id):
+        return "pending"
+    if get_card_gift_awaiting(telegram_id):
+        return "awaiting"
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO card_gift_submissions
+                    (telegram_id, username, full_name, status)
+                VALUES (%s, %s, %s, 'awaiting')
+                """,
+                (int(telegram_id), username or None, full_name or None),
+            )
+        conn.commit()
+    return "awaiting"
+
+
+def claim_card_gift_photo(
+    *,
+    telegram_id: int,
+    username: str,
+    full_name: str,
+    photo_file_id: str,
+) -> dict | None:
+    """Переводит ожидание в pending. None, если фото уже не ждут."""
+    if not _use_postgres() or not telegram_id or not photo_file_id:
+        return None
+    ensure_card_gift_tables()
+    if get_card_gift_pending(telegram_id):
+        return None
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE card_gift_submissions
+                SET status = 'pending',
+                    photo_file_id = %s,
+                    username = COALESCE(%s, username),
+                    full_name = COALESCE(%s, full_name)
+                WHERE id = (
+                    SELECT id FROM card_gift_submissions
+                    WHERE telegram_id = %s AND status = 'awaiting'
+                    ORDER BY id DESC
+                    LIMIT 1
+                )
+                RETURNING id, telegram_id, vk_id, username, full_name, status,
+                          photo_file_id, moderation_chat_id, moderation_message_id,
+                          reject_reason
+                """,
+                (photo_file_id, username or None, full_name or None, int(telegram_id)),
+            )
+            row = _card_gift_row(cur.fetchone())
+        conn.commit()
+    return row
+
+
+def save_card_gift_moderation_message(
+    submission_id: int, chat_id: int, message_id: int
+) -> None:
+    if not _use_postgres():
+        return
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE card_gift_submissions
+                SET moderation_chat_id = %s, moderation_message_id = %s
+                WHERE id = %s
+                """,
+                (int(chat_id), int(message_id), int(submission_id)),
+            )
+        conn.commit()
+
+
+def get_card_gift_submission(submission_id: int) -> dict | None:
+    if not _use_postgres():
+        return None
+    ensure_card_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                _CARD_GIFT_SELECT + " WHERE id = %s",
+                (int(submission_id),),
+            )
+            return _card_gift_row(cur.fetchone())
+
+
+def get_card_gift_by_moderation_message(message_id: int) -> dict | None:
+    if not _use_postgres() or not message_id:
+        return None
+    ensure_card_gift_tables()
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                _CARD_GIFT_SELECT
+                + """
+                WHERE moderation_message_id = %s
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (int(message_id),),
+            )
+            return _card_gift_row(cur.fetchone())
+
+
+def finish_card_gift_submission(
+    submission_id: int, status: str, *, reject_reason: str | None = None
+) -> dict | None:
+    if status not in {"rejected", "sent", "awaiting"}:
+        return None
+    if not _use_postgres():
+        return None
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE card_gift_submissions
+                SET status = %s,
+                    reject_reason = %s,
+                    reviewed_at = CASE WHEN %s = 'awaiting' THEN reviewed_at ELSE now() END
+                WHERE id = %s AND status = 'pending'
+                RETURNING id, telegram_id, vk_id, username, full_name, status,
+                          photo_file_id, moderation_chat_id, moderation_message_id,
+                          reject_reason
+                """,
+                (status, reject_reason, status, int(submission_id)),
+            )
+            row = _card_gift_row(cur.fetchone())
+        conn.commit()
+    return row
+
+
+def release_card_gift_photo(submission_id: int) -> None:
+    """Модерация не ушла — снова ждём фото, не держим pending."""
+    if not _use_postgres():
+        return
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE card_gift_submissions
+                SET status = 'awaiting', photo_file_id = NULL
+                WHERE id = %s AND status = 'pending'
+                  AND moderation_message_id IS NULL
+                """,
+                (int(submission_id),),
+            )
+        conn.commit()
+
+
+def save_card_gift_certificate(submission_id: int, file_id: str, kind: str) -> None:
+    """Файл сертификата, которым менеджер ответил на пост модерации."""
+    if not _use_postgres() or not submission_id or not file_id:
+        return
+    ensure_card_gift_tables()
+    stored_kind = kind if kind in {"photo", "file"} else "file"
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE card_gift_submissions
+                SET certificate_file_id = %s, certificate_kind = %s
+                WHERE id = %s
+                """,
+                (file_id, stored_kind, int(submission_id)),
+            )
+        conn.commit()
+
+
+def list_card_gift_for_user(
+    *,
+    telegram_id: int | None = None,
+    vk_id: int | None = None,
+    limit: int = 20,
+) -> list[dict]:
+    if not _use_postgres() or (not telegram_id and not vk_id):
+        return []
+    ensure_card_gift_tables()
+    clauses = []
+    params: list = []
+    if telegram_id:
+        clauses.append("telegram_id = %s")
+        params.append(int(telegram_id))
+    if vk_id:
+        clauses.append("vk_id = %s")
+        params.append(int(vk_id))
+    params.append(int(limit))
+    with _pg_connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT id, status, photo_file_id, certificate_file_id, certificate_kind,
+                       reject_reason, created_at, reviewed_at
+                FROM card_gift_submissions
+                WHERE ({' OR '.join(clauses)})
+                  AND (
+                    photo_file_id IS NOT NULL
+                    OR certificate_file_id IS NOT NULL
+                    OR status IN ('pending', 'rejected', 'sent')
+                  )
+                ORDER BY id DESC
+                LIMIT %s
+                """,
+                params,
+            )
+            cols = [d[0] for d in cur.description]
+            rows = [dict(zip(cols, row)) for row in cur.fetchall()]
+    if telegram_id and vk_id:
+        by_id = {int(row["id"]): row for row in rows}
+        rows = sorted(by_id.values(), key=lambda row: int(row["id"]), reverse=True)[:limit]
+    return rows

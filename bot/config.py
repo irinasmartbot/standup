@@ -33,6 +33,8 @@ HITLOTO_CSV_URL = os.getenv(
 )
 MANAGER_LINK = os.getenv("MANAGER_LINK", "https://t.me/ccoverr")
 CHANNEL_LINK = os.getenv("CHANNEL_LINK", "https://t.me/MoscowStandupShow")
+# Личка, куда гость с карточки пишет за электронным сертификатом.
+CARD_GIFT_DM_LINK = os.getenv("CARD_GIFT_DM_LINK", "https://t.me/Nastya_Stand_Up")
 MANAGER_PHONE = os.getenv("MANAGER_PHONE", "89648772410")
 DB_PATH = os.getenv("DB_PATH", "bookings.db")
 DATABASE_URL = os.getenv("DATABASE_URL")

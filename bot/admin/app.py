@@ -2794,6 +2794,124 @@ def _user_tickets_html(
     )
 
 
+def _user_card_gift_html(rows: list[dict]) -> str:
+    if not rows:
+        return '<p class="muted">Фото карточки и сертификат пока не присылали.</p>'
+    status_labels = {
+        "awaiting": "ждёт фото",
+        "pending": "на модерации",
+        "rejected": "отклонена",
+        "sent": "сертификат отправлен",
+    }
+    cards = []
+    total = len(rows)
+    for idx, row in enumerate(rows):
+        status = (row.get("status") or "").strip()
+        status_l = status_labels.get(status, status or "—")
+        if status == "pending":
+            status_mod = "pending"
+        elif status == "sent":
+            status_mod = "approved"
+        elif status == "rejected":
+            status_mod = "rejected"
+        else:
+            status_mod = "other"
+        created = _fmt_msk(row.get("created_at"))
+        reviewed = _fmt_msk(row.get("reviewed_at")) if row.get("reviewed_at") else ""
+        facts = [f"<div><dt>Создана</dt><dd>{_h(created)}</dd></div>"]
+        if reviewed:
+            facts.append(f"<div><dt>Решение</dt><dd>{_h(reviewed)}</dd></div>")
+        reject_html = ""
+        if status == "rejected" or row.get("reject_reason"):
+            reason = (row.get("reject_reason") or "").strip() or "не указана"
+            reject_html = (
+                f'<p class="screen-card-reject"><b>Причина отклонения:</b> {_h(reason)}</p>'
+            )
+        sid = row.get("id")
+        photo_id = (row.get("photo_file_id") or "").strip()
+        cert_id = (row.get("certificate_file_id") or "").strip()
+        cert_kind = (row.get("certificate_kind") or "").strip()
+        file_html = _card_gift_preview_html(
+            sid,
+            photo_id,
+            label="Показать фото карточки",
+            alt="Фото карточки",
+            path="card-gift-photo",
+            image=True,
+        )
+        if cert_id:
+            file_html += _card_gift_preview_html(
+                sid,
+                cert_id,
+                label="Показать сертификат",
+                alt="Сертификат",
+                path="card-gift-cert",
+                image=cert_kind != "file",
+            )
+        elif status == "sent":
+            file_html += (
+                '<p class="muted screen-preview-note">'
+                "Сертификат отправлен клиенту, файл в карточке не сохранился."
+                "</p>"
+            )
+        else:
+            file_html += '<p class="muted screen-preview-note">Сертификат ещё не отправляли.</p>'
+        cards.append(
+            f'<article class="screen-card screen-card--{status_mod}" data-idx="{idx}">'
+            f'<div class="screen-card-top">'
+            f'<span class="screen-card-title">#{_h(str(sid))} · карточка подарка</span>'
+            f'<span class="badge screen-status screen-status--{status_mod}">{_h(status_l)}</span>'
+            f"</div>"
+            f'<dl class="screen-card-facts">{"".join(facts)}</dl>'
+            f"{reject_html}"
+            f"{file_html}"
+            f'<div class="screen-card-nav muted">{idx + 1} / {total}</div>'
+            "</article>"
+        )
+    return (
+        '<div class="screen-carousel" tabindex="0">'
+        + "".join(cards)
+        + "</div>"
+        + '<p class="muted screen-carousel-hint">Листайте карточки вбок</p>'
+    )
+
+
+def _card_gift_preview_html(
+    submission_id,
+    file_id: str,
+    *,
+    label: str,
+    alt: str,
+    path: str,
+    image: bool,
+) -> str:
+    if not submission_id or not file_id or not _looks_like_telegram_file_id(file_id):
+        if file_id:
+            return (
+                '<p class="muted screen-preview-note">'
+                "Превью недоступно — смотрите файл в чате модерации."
+                "</p>"
+            )
+        return ""
+    preview_url = f"/admin/{path}/{int(submission_id)}"
+    if image:
+        body = (
+            f'<div class="screen-preview">'
+            f'<a class="pill" href="{_h(preview_url)}" target="_blank" rel="noopener">{_h(label)}</a>'
+            f'<img src="{_h(preview_url)}" alt="{_h(alt)} #{_h(str(submission_id))}" loading="lazy" />'
+            f"</div>"
+        )
+    else:
+        body = (
+            f'<p><a class="pill" href="{_h(preview_url)}" target="_blank" rel="noopener">{_h(label)}</a></p>'
+        )
+    return (
+        body
+        + '<details class="screen-file-id"><summary>file_id</summary>'
+        + f"<code>{_h(file_id)}</code></details>"
+    )
+
+
 def _user_extra_details(
     title: str,
     body: str,
@@ -3020,6 +3138,7 @@ def _users_tab(
             f'{_user_extra_details("Билеты", _user_tickets_html(user["bookings"], user_key=user["key"], can_resend_tickets=can_resend_tickets), tone="tickets")}'
             f'{_user_extra_details("Скрины розыгрыша", _user_raffle_html(extras.get("submissions") or [], extras.get("flags") or {}), tone="raffle")}'
             f'{_user_extra_details("Скрины сертификата", _user_certificate_html(extras.get("certificates") or []), tone="certificate")}'
+            f'{_user_extra_details("Карточка подарка", _user_card_gift_html(extras.get("card_gifts") or []), tone="card-gift")}'
             "</div>"
             f'{_booking_table(bookings, show_format=True)}'
             "</section>"
@@ -3399,6 +3518,7 @@ def _analytics_tab(report: dict, filters: dict) -> str:
         "standup_rozygr": "вход розыгрыш",
         "standup_book": "вход бронь",
         "offline_gift": "вход подарок на шоу",
+        "get_gift": "вход сертификат с карточки",
         "quick_booking": "вход быстрая бронь",
         "afisha_plat": "вход платный BEST",
         "booking_best": "вход BEST без меню",
@@ -3430,7 +3550,7 @@ def _analytics_tab(report: dict, filters: dict) -> str:
         "</summary>"
         '<div class="details-body">'
         '<p class="muted" style="margin:0 0 10px">'
-        "Только вход через «Начать»/старт и рабочие ссылки: бронь, розыгрыш, подарок на шоу. "
+        "Только вход через «Начать»/старт и рабочие ссылки: бронь, розыгрыш, подарок на шоу, сертификат с карточки. "
         "Дубли mini-app (booking/raffle) сведены к одной строке."
         "</p>"
         '<div class="table-wrap"><table><thead><tr>'
@@ -5449,6 +5569,7 @@ async def admin_page(request: web.Request) -> web.Response:
                         get_raffle_submissions_for_telegram,
                         get_raffle_submissions_for_vk,
                         get_user_raffle_flags,
+                        list_card_gift_for_user,
                     )
 
                     tid = int(telegram_id) if telegram_id else None
@@ -5480,6 +5601,9 @@ async def admin_page(request: web.Request) -> web.Response:
                         ),
                         "submissions": submissions,
                         "certificates": list_sessions_for_user(
+                            telegram_id=tid, vk_id=vid
+                        ),
+                        "card_gifts": list_card_gift_for_user(
                             telegram_id=tid, vk_id=vid
                         ),
                         "flags": get_user_raffle_flags(
@@ -6002,8 +6126,14 @@ async def _telegram_photo_response(file_id: str) -> web.Response:
             ctype = "image/png"
         elif path.endswith(".webp"):
             ctype = "image/webp"
-        else:
+        elif path.endswith(".gif"):
+            ctype = "image/gif"
+        elif path.endswith(".pdf"):
+            ctype = "application/pdf"
+        elif path.endswith((".jpg", ".jpeg")):
             ctype = "image/jpeg"
+        else:
+            ctype = "application/octet-stream"
         return web.Response(
             body=data,
             content_type=ctype,
@@ -6078,6 +6208,35 @@ async def cert_photo_page(request: web.Request) -> web.Response:
             )
         )
     return await _telegram_photo_response(file_id)
+
+
+async def _card_gift_file_page(request: web.Request, *, field: str) -> web.Response:
+    config = request.app["config"]
+    if not _check_auth(request, config):
+        raise web.HTTPFound("/admin")
+    if not _can_view_ops(request, config):
+        raise web.HTTPForbidden(text="Недостаточно прав")
+    try:
+        submission_id = int(request.match_info["submission_id"])
+    except (TypeError, ValueError, KeyError):
+        raise web.HTTPBadRequest(text="Некорректный id заявки") from None
+    from bot.db.crud import get_card_gift_submission
+
+    row = await asyncio.get_running_loop().run_in_executor(
+        None, get_card_gift_submission, submission_id
+    )
+    file_id = ((row or {}).get(field) or "").strip()
+    if not row or not _looks_like_telegram_file_id(file_id):
+        raise web.HTTPNotFound(text="Файл не найден")
+    return await _telegram_photo_response(file_id)
+
+
+async def card_gift_photo_page(request: web.Request) -> web.Response:
+    return await _card_gift_file_page(request, field="photo_file_id")
+
+
+async def card_gift_cert_page(request: web.Request) -> web.Response:
+    return await _card_gift_file_page(request, field="certificate_file_id")
 
 
 async def site_funnel_export_page(request: web.Request) -> web.Response:
@@ -7195,6 +7354,9 @@ def create_app(config: AdminConfig | None = None) -> web.Application:
     app = web.Application(client_max_size=20 * 1024 * 1024)
     app["config"] = config or load_config()
     ensure_mailing_tables()
+    from bot.db.crud import ensure_card_gift_tables
+
+    ensure_card_gift_tables()
     from bot.db.events_admin import ensure_residents_format
 
     ensure_residents_format()
@@ -7203,6 +7365,8 @@ def create_app(config: AdminConfig | None = None) -> web.Application:
     app.router.add_get("/admin", admin_page)
     app.router.add_get("/admin/raffle-screen/{submission_id}", raffle_screen_page)
     app.router.add_get("/admin/cert-photo/{session_id}", cert_photo_page)
+    app.router.add_get("/admin/card-gift-photo/{submission_id}", card_gift_photo_page)
+    app.router.add_get("/admin/card-gift-cert/{submission_id}", card_gift_cert_page)
     app.router.add_get("/admin/ticket-preview/{booking_id}", ticket_preview_page)
     app.router.add_get("/admin/analytics/site-funnel.docx", site_funnel_export_page)
     app.router.add_get("/admin/events/hide-preview", events_hide_preview_page)
