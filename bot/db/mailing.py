@@ -28,8 +28,8 @@ BOOKING_STATUSES = ("booked", "confirmed", "cancelled", "annulled")
 CHANNELS = ("telegram", "vkontakte", "both")
 CAMPAIGN_STATUSES = ("draft", "queued", "running", "paused", "done", "cancelled")
 # Не слать служебные аккаунты в массовых рассылках.
+# @Nastya_Stand_Up сняли со skip 2026-12-21 — снова в аудитории.
 MAIL_SKIP_USERNAMES = (
-    "nastya_stand_up",
     "ccoverr",
     "jannajazz",
     "povarrrehka",

@@ -232,6 +232,8 @@ def test_mailing_skip_users():
     )
 
     names = {n.lower() for n in MAIL_SKIP_USERNAMES}
+    assert "nastya_stand_up" not in names
+    assert "ccoverr" in names
     assert "jannajazz" in names
     assert "povarrrehka" in names
     assert "becccka" in names
