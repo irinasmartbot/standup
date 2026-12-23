@@ -482,9 +482,9 @@ def render_events_tab(
             placeholder="Например: внимание, это мероприятие отменено. Приносим извинения."></textarea>
           <div class="events-notify-audience">
             <label><input type="radio" name="notify_audience" value="" checked> не отправлять</label>
-            <label><input type="radio" name="notify_audience" value="booked"> всем с активной бронью</label>
-            <label><input type="radio" name="notify_audience" value="confirmed"> только у кого есть билет</label>
-            <label><input type="radio" name="notify_audience" value="both"> бронь + билет</label>
+            <label><input type="radio" name="notify_audience" value="both"> активная бронь + получили билет</label>
+            <label><input type="radio" name="notify_audience" value="confirmed"> получили билет</label>
+            <label><input type="radio" name="notify_audience" value="booked"> только активная бронь (без тех кто получил билет)</label>
           </div>
         </div>
         '''}

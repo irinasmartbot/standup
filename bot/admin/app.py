@@ -1354,9 +1354,9 @@ _AUDIT_AFISHA_LABELS = {
     "residents": "Резиденты",
 }
 _AUDIT_AUDIENCE_LABELS = {
-    "booked": "гостям с бронью",
-    "confirmed": "гостям с билетом",
-    "both": "гостям с бронью и билетом",
+    "booked": "только активная бронь (без билета)",
+    "confirmed": "получили билет",
+    "both": "активная бронь + получили билет",
 }
 
 
@@ -5903,7 +5903,9 @@ async def events_save_page(request: web.Request) -> web.Response:
     # Guest cancel/notify mailing is owner-only (UI hidden for manager/client).
     if _can_resend_tickets(request, config):
         notify_message = (post.get("notify_message") or "").strip()
-        notify_audience = (post.get("notify_audience") or "").strip()
+        from bot.admin.event_notify import normalize_notify_audience
+
+        notify_audience = normalize_notify_audience(post.get("notify_audience") or "")
     else:
         notify_message = ""
         notify_audience = ""
@@ -6342,12 +6344,14 @@ async def events_hide_preview_page(request: web.Request) -> web.Response:
         # 403, не 401: иначе браузер может снова спросить nginx basic auth.
         return web.json_response({"error": "auth"}, status=403)
     raw_ids = (request.query.get("ids") or "").strip()
+    from bot.admin.event_notify import normalize_notify_audience
+
     audience = (request.query.get("audience") or "").strip()
     if not _can_resend_tickets(request, config):
         # Managers may preview cancel impact, but not message audience.
         audience = ""
-    elif not audience:
-        audience = ""
+    else:
+        audience = normalize_notify_audience(audience)
     ids = [p for p in raw_ids.split(",") if p.strip()]
     from bot.admin.event_notify import build_hide_impact
 

@@ -1973,6 +1973,23 @@ def test_tech_alerts_and_health_watch():
     print("tech alerts and health watch: OK")
 
 
+def test_hide_notify_audience_includes_tickets():
+    from pathlib import Path
+
+    notify_src = Path("bot/admin/event_notify.py").read_text(encoding="utf-8")
+    assert "def normalize_notify_audience" in notify_src
+    assert '"booked": ("booked",)' in notify_src
+    assert '"both": ("booked", "confirmed")' in notify_src
+    tab = Path("bot/admin/events_tab.py").read_text(encoding="utf-8")
+    assert 'value="both"> активная бронь + получили билет</label>' in tab
+    assert 'value="confirmed"> получили билет</label>' in tab
+    assert 'value="booked"> только активная бронь (без тех кто получил билет)</label>' in tab
+    assert "всем с активной бронью</label>" not in tab
+    app_src = Path("bot/admin/app.py").read_text(encoding="utf-8")
+    assert "normalize_notify_audience" in app_src
+    print("hide notify audience includes tickets: OK")
+
+
 async def main():
     test_callback_parsing()
     test_mailing_booking_button_fields()
@@ -2020,6 +2037,7 @@ async def main():
     test_stata_phone_format()
     test_vk_dispatch_ensures_user_name()
     test_tech_alerts_and_health_watch()
+    test_hide_notify_audience_includes_tickets()
     events = await load_events()
     print(f"events loaded: {len(events)}")
     if not events:

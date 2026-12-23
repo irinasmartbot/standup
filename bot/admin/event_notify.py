@@ -22,15 +22,28 @@ def _bot_token() -> str:
     return (os.getenv("BOT_TOKEN") or "").strip()
 
 
+def normalize_notify_audience(audience: str) -> str:
+    """Map hide-notify radios to who gets the message.
+
+    `both` — активная бронь + получили билет.
+    `confirmed` — получили билет.
+    `booked` — только активная бронь, без тех кто получил билет.
+    """
+    value = (audience or "").strip().lower()
+    if value in {"both", "confirmed", "booked"}:
+        return value
+    return ""
+
+
 def list_event_notify_recipients(event_id: int, audience: str) -> list[dict]:
-    """audience: booked | confirmed | both"""
+    """audience: booked | confirmed | both."""
     if not _use_postgres() or not event_id:
         return []
     statuses = {
         "booked": ("booked",),
         "confirmed": ("confirmed",),
         "both": ("booked", "confirmed"),
-    }.get(audience or "", ())
+    }.get(normalize_notify_audience(audience), ())
     if not statuses:
         return []
     try:
@@ -160,6 +173,7 @@ async def notify_event_guests_async(
     audience: str,
 ) -> dict:
     text = (message or "").strip()
+    audience = normalize_notify_audience(audience)
     if not text or not audience or not event_ids:
         return {"ok": 0, "fail": 0, "skipped": True, "items": [], "events": []}
     result = {
@@ -347,7 +361,7 @@ def build_hide_impact(event_ids: list[int], audience: str = "") -> dict:
         "booked": {"booked"},
         "confirmed": {"confirmed"},
         "both": {"booked", "confirmed"},
-    }.get((audience or "").strip(), set())
+    }.get(normalize_notify_audience(audience), set())
 
     for eid in ids:
         for row in list_event_notify_recipients(eid, "both"):
