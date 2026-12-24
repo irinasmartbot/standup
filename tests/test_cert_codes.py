@@ -114,6 +114,14 @@ class CertificateCodeTests(unittest.TestCase):
             CAP_TEXT,
             "на указанную дату бесплатных мест по сертификату не осталось",
         )
+        from pathlib import Path
+
+        flow = Path("bot/services/cert_flow.py").read_text(encoding="utf-8")
+        cap_at = flow.find("if int(booking_id) not in ids[:CERT_CAP]:")
+        self.assertGreater(cap_at, 0)
+        chunk = flow[cap_at : cap_at + 450]
+        self.assertIn("ask_dates", chunk)
+        self.assertIn("CAP_TEXT", chunk)
 
     def test_booking_ui_texts(self):
         self.assertIn("Хитлото", date_ask_text("hitloto"))

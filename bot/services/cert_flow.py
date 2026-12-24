@@ -535,7 +535,10 @@ async def reserve_event(session: dict[str, Any], event_id: int) -> dict[str, Any
     ids = certificate_booking_ids(int(event["id"]))
     if int(booking_id) not in ids[:CERT_CAP]:
         update_booking_status(booking_id, "cancelled")
-        return _step(f"😔 Увы, {CAP_TEXT}.")
+        fmt = event.get("format") or CERT_FORMAT
+        step = await ask_dates(session, fmt)
+        step["text"] = f"😔 Увы, {CAP_TEXT}.\n\n" + step["text"]
+        return step
 
     booking_ref = safe_ref(f"booking:{int(booking_id)}")
     seats_ref = safe_ref(f"seat_hold:{int(booking_id)}")
