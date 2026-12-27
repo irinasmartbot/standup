@@ -11,7 +11,6 @@ from psycopg.rows import dict_row
 
 from bot.config import BOOKINGS_SOURCE, DATABASE_URL
 from bot.utils.show_formats import BOOKING_FORMAT_CHECK, EVENT_FORMAT_CHECK, RESIDENTS
-from bot.utils.ticket import WEEKDAYS_RU
 
 logger = logging.getLogger(__name__)
 
@@ -82,8 +81,22 @@ def ensure_residents_format() -> None:
         logger.exception("ensure_residents_format failed")
 
 
+# Monday=0, без английских имён дня недели: локаль сервера на них не влияет.
+_WEEKDAYS_RU_MON0 = (
+    "понедельник",
+    "вторник",
+    "среда",
+    "четверг",
+    "пятница",
+    "суббота",
+    "воскресенье",
+)
+
+
 def weekday_ru_from_date(value: date) -> str:
-    return WEEKDAYS_RU.get(value.strftime("%A"), "")
+    if not isinstance(value, date):
+        return ""
+    return _WEEKDAYS_RU_MON0[value.weekday()]
 
 
 def parse_admin_date(value: str) -> date | None:
@@ -182,7 +195,11 @@ def _serialize_event(row: dict) -> dict:
         "format": row.get("format") or "",
         "date_iso": d.isoformat() if hasattr(d, "isoformat") else str(d or ""),
         "date_display": d.strftime("%d.%m.%Y") if hasattr(d, "strftime") else str(d or ""),
-        "weekday": row.get("weekday") or "",
+        "weekday": (
+            weekday_ru_from_date(d)
+            if isinstance(d, date)
+            else (row.get("weekday") or "")
+        ),
         "time": t.strftime("%H:%M") if hasattr(t, "strftime") else str(t or "")[:5],
         "address": row.get("address") or "",
         "location": row.get("location") or "",

@@ -166,9 +166,9 @@ def _row_html(
         f'<td class="events-id" data-label="ID"><input type="hidden" name="e_id" value="{_h(eid)}">'
         f'<span class="muted">{_h(eid or "—")}</span>'
         f'<div class="muted events-weekday">{_h(weekday)}</div></td>'
-        f'<td class="events-col-date" data-label="Дата"><input name="e_date" type="date" value="{_h(date_val)}"></td>'
+        f'<td class="events-col-date" data-label="Дата"><input name="e_date" type="date" value="{_h(date_val)}" autocomplete="off"></td>'
         f'<td class="events-col-time events-time-cell" data-label="Время">'
-        f'<input name="e_time" type="time" value="{_h(time_val)}" list="events-time-presets">'
+        f'<input name="e_time" type="time" value="{_h(time_val)}" list="events-time-presets" autocomplete="off">'
         f'<div class="events-tpls">{time_presets}</div></td>'
         f'<td class="events-col-loc events-loc-cell" data-label="Площадка">'
         f'<input name="e_location" value="{_h(loc)}" placeholder="Площадка" list="events-location-presets">'
@@ -469,7 +469,8 @@ def render_events_tab(
       </p>
       {toolbar}
       <form method="post" action="/admin/events/save" class="events-form" id="events-save-form"
-            data-events-draft-key="events-draft:{_h(fmt)}" data-events-paid="{1 if paid else 0}">
+            autocomplete="off"
+            data-events-draft-key="events-draft:v2:{_h(fmt)}" data-events-paid="{1 if paid else 0}">
         <input type="hidden" name="ef" value="{_h(fmt)}">
         {_table(bundle.get("active") or [], paid=paid, blank_rows=5, fmt=fmt, show_tickets=show_tickets, show_seats=show_seats)}
         {"" if not can_resend_tickets else '''
@@ -598,30 +599,79 @@ def render_events_tab(
           notify_audience: audience ? audience.value : ""
         }};
       }}
+      var WEEKDAYS_RU_SUN0 = [
+        "воскресенье", "понедельник", "вторник", "среда",
+        "четверг", "пятница", "суббота"
+      ];
+      function weekdayRuFromIso(iso) {{
+        var raw = (iso || "").trim();
+        var p = raw.split("-");
+        if (p.length !== 3) return "";
+        var y = Number(p[0]), m = Number(p[1]), d = Number(p[2]);
+        if (!y || !m || !d) return "";
+        var dt = new Date(y, m - 1, d);
+        if (isNaN(dt.getTime())) return "";
+        return WEEKDAYS_RU_SUN0[dt.getDay()] || "";
+      }}
+      function syncRowWeekday(tr) {{
+        if (!tr) return;
+        var wd = tr.querySelector(".events-weekday");
+        var dateEl = tr.querySelector('[name="e_date"]');
+        if (!wd || !dateEl) return;
+        wd.textContent = weekdayRuFromIso(dateEl.value);
+      }}
+      function applyDraftRow(tr, row) {{
+        if (!tr || !row) return;
+        var set = function (name, val) {{
+          var el = tr.querySelector('[name="' + name + '"]');
+          if (el && val != null) el.value = val;
+        }};
+        set("e_date", row.date);
+        set("e_time", row.time);
+        set("e_location", row.location);
+        set("e_address", row.address);
+        set("e_seats", row.seats);
+        set("e_price", row.price);
+        set("e_payment", row.payment);
+        set("e_host", row.host);
+        set("e_description", row.description);
+        set("e_image", row.image);
+        var del = tr.querySelector('input[name="e_delete"]');
+        var pur = tr.querySelector('input[name="e_purge"]');
+        if (del) del.checked = !!row.delete;
+        if (pur) pur.checked = !!row.purge;
+        syncRowWeekday(tr);
+      }}
       function applyDraft(form, draft) {{
         if (!draft || !draft.rows) return;
-        var trs = form.querySelectorAll("tbody tr");
-        draft.rows.forEach(function (row, idx) {{
-          var tr = trs[idx];
-          if (!tr) return;
-          var set = function (name, val) {{
-            var el = tr.querySelector('[name="' + name + '"]');
-            if (el && val != null) el.value = val;
-          }};
-          set("e_date", row.date);
-          set("e_time", row.time);
-          set("e_location", row.location);
-          set("e_address", row.address);
-          set("e_seats", row.seats);
-          set("e_price", row.price);
-          set("e_payment", row.payment);
-          set("e_host", row.host);
-          set("e_description", row.description);
-          set("e_image", row.image);
-          var del = tr.querySelector('input[name="e_delete"]');
-          var pur = tr.querySelector('input[name="e_purge"]');
-          if (del) del.checked = !!row.delete;
-          if (pur) pur.checked = !!row.purge;
+        var trs = Array.prototype.slice.call(form.querySelectorAll("tbody tr"));
+        var byId = {{}};
+        var blankDrafts = [];
+        draft.rows.forEach(function (row) {{
+          var id = String((row && row.id) || "").trim();
+          if (id) byId[id] = row;
+          else blankDrafts.push(row);
+        }});
+        var serverIds = [];
+        trs.forEach(function (tr) {{
+          var el = tr.querySelector('[name="e_id"]');
+          var id = el ? String(el.value || "").trim() : "";
+          if (id) serverIds.push(id);
+        }});
+        var matched = 0;
+        serverIds.forEach(function (id) {{ if (byId[id]) matched += 1; }});
+        if (serverIds.length && matched * 2 < serverIds.length) return;
+        trs.forEach(function (tr) {{
+          var el = tr.querySelector('[name="e_id"]');
+          var id = el ? String(el.value || "").trim() : "";
+          if (id && byId[id]) applyDraftRow(tr, byId[id]);
+        }});
+        var blankTrs = trs.filter(function (tr) {{
+          var el = tr.querySelector('[name="e_id"]');
+          return !el || !String(el.value || "").trim();
+        }});
+        blankDrafts.forEach(function (row, idx) {{
+          if (idx < blankTrs.length) applyDraftRow(blankTrs[idx], row);
         }});
         var notify = form.querySelector('[name="notify_message"]');
         if (notify && draft.notify_message != null) notify.value = draft.notify_message;
@@ -659,6 +709,7 @@ def render_events_tab(
           fitGrow(el, false);
         }});
         loadDraft(form);
+        form.querySelectorAll("tbody tr").forEach(syncRowWeekday);
         form.querySelectorAll("input.events-grow").forEach(function (el) {{
           syncTitle(el);
           fitGrow(el, false);
@@ -711,6 +762,7 @@ def render_events_tab(
           if (ev.target) {{
             syncTitle(ev.target);
             if (ev.target.classList.contains("events-grow")) fitGrow(ev.target, true);
+            if (ev.target.name === "e_date") syncRowWeekday(ev.target.closest("tr"));
           }}
           saveDraft(form);
         }});
@@ -718,6 +770,9 @@ def render_events_tab(
           showEditHint();
           if (ev.target && ev.target.name === "e_location") {{
             applyLocationPreset(ev.target);
+          }}
+          if (ev.target && ev.target.name === "e_date") {{
+            syncRowWeekday(ev.target.closest("tr"));
           }}
           saveDraft(form);
         }});
