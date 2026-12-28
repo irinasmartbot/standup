@@ -3103,6 +3103,21 @@ class VKBotApp:
             logger.info("Skip VK cmd cooldown peer_id=%s cmd=%s", peer_id, cmd)
             return
 
+        from bot.vk import card_gift as vk_card_gift
+
+        if await vk_card_gift.handle_command(
+            self.client,
+            peer_id,
+            vk_id,
+            cmd,
+            community_link=self.settings.community_link,
+        ):
+            return
+
+        if not cmd:
+            if await vk_card_gift.handle_photo(self.client, peer_id, vk_id, message):
+                return
+
         from bot.vk.certificate import handle_incoming
 
         if await handle_incoming(
@@ -3150,20 +3165,7 @@ class VKBotApp:
         ):
             return
 
-        from bot.vk import card_gift as vk_card_gift
-
-        if await vk_card_gift.handle_command(
-            self.client,
-            peer_id,
-            vk_id,
-            cmd,
-            community_link=self.settings.community_link,
-        ):
-            return
-
         if not cmd:
-            if await vk_card_gift.handle_photo(self.client, peer_id, vk_id, message):
-                return
             kind = self._resolve_raffle_screenshot_kind(vk_id)
             if kind:
                 await self._handle_raffle_screenshot(peer_id, vk_id, message)

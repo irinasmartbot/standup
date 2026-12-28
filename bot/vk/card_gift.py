@@ -88,6 +88,12 @@ async def is_community_member(client, vk_id: int) -> bool:
 
 async def send_start(client, vk_id: int, *, community_link: str = "") -> None:
     ensure_card_gift_tables()
+    try:
+        from bot.db.cert_store import close_drafts
+
+        close_drafts(vk_id=int(vk_id))
+    except Exception:
+        logger.exception("Card gift could not close leftover certificate draft vk_id=%s", vk_id)
     subscribed = await is_community_member(client, vk_id)
     if subscribed:
         await client.send_message(int(vk_id), READY_TEXT, keyboard=ready_keyboard())

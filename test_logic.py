@@ -1330,6 +1330,11 @@ def test_vk_get_gift_flow():
     assert "_is_get_gift_ref" in app_src
     assert "vk_card_gift.handle_command" in app_src
     assert "vk_card_gift.handle_photo" in app_src
+    gift_photo_at = app_src.find("vk_card_gift.handle_photo")
+    cert_at = app_src.find("from bot.vk.certificate import handle_incoming")
+    assert gift_photo_at != -1 and cert_at != -1 and gift_photo_at < cert_at
+    card_src = Path("bot/vk/card_gift.py").read_text(encoding="utf-8")
+    assert "close_drafts" in card_src
     handler_src = Path("bot/handlers/card_gift.py").read_text(encoding="utf-8")
     assert "deliver_certificate" in handler_src
     assert "notify_rejected" in handler_src

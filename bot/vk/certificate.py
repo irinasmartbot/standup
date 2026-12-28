@@ -163,6 +163,16 @@ async def handle_incoming(
         await _on_command(client, peer_id, vk_id, cmd, payload or {})
         return True
     session = get_draft(vk_id=vk_id)
+    if session and not cmd:
+        from bot.db.crud import get_card_gift_awaiting, get_card_gift_pending
+
+        try:
+            if get_card_gift_awaiting(vk_id=int(vk_id)) or get_card_gift_pending(
+                vk_id=int(vk_id)
+            ):
+                return False
+        except Exception:
+            logger.exception("certificate skip check for card gift failed vk_id=%s", vk_id)
     if not session and (text or "").strip().casefold() in {"сертификат", "сертификаты"}:
         step = await begin(
             channel="vk",
