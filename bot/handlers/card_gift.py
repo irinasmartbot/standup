@@ -543,11 +543,14 @@ async def card_mod_reply(message: Message) -> None:
         row = get_card_gift_by_moderation_message(int(target_id))
         if not row and replied.reply_to_message:
             row = get_card_gift_by_moderation_message(replied.reply_to_message.message_id)
-        if not row or row.get("status") != "pending":
+        if not row:
+            raise SkipHandler
+        if row.get("status") == "sent":
+            await _deliver_certificate(message, row, close_submission=False)
+            return
+        if row.get("status") != "pending":
             if pending and not (message.text or "").strip():
                 await message.reply("Нужен текст причины. Ответьте реплаем на карточку.")
-            elif not row:
-                raise SkipHandler
             else:
                 await message.reply("Эта заявка уже закрыта.")
             return
@@ -583,12 +586,22 @@ def _certificate_file(message: Message) -> tuple[str, str] | None:
     return document.file_id, kind
 
 
-async def _deliver_certificate(message: Message, row: dict) -> None:
+def _certificate_filename(message: Message, kind: str) -> str:
+    document = message.document
+    if document and document.file_name:
+        return str(document.file_name)
+    return "certificate.pdf" if kind == "file" else "certificate.jpg"
+
+
+async def _deliver_certificate(
+    message: Message, row: dict, *, close_submission: bool = True
+) -> None:
     telegram_id = row.get("telegram_id")
     vk_id = row.get("vk_id")
     if not telegram_id and not vk_id:
         await message.reply("У заявки нет чата клиента, сертификат не отправлен.")
         return
+    cert = _certificate_file(message)
     try:
         if telegram_id:
             await bot.send_message(int(telegram_id), CERT_SENT_TEXT)
@@ -600,9 +613,14 @@ async def _deliver_certificate(message: Message, row: dict) -> None:
         else:
             from bot.vk.card_gift import deliver_certificate
 
-            image_bytes = await _moderation_file_bytes(message)
+            file_bytes = await _moderation_file_bytes(message)
+            kind = cert[1] if cert else "file"
             ok = await deliver_certificate(
-                int(vk_id), image_bytes, caption=CERT_SENT_TEXT
+                int(vk_id),
+                file_bytes,
+                caption=CERT_SENT_TEXT,
+                kind=kind,
+                filename=_certificate_filename(message, kind),
             )
             if not ok:
                 raise RuntimeError("vk certificate send failed")
@@ -612,9 +630,11 @@ async def _deliver_certificate(message: Message, row: dict) -> None:
             "Не удалось отправить сертификат клиенту. Пришлите его ответом на карточку ещё раз."
         )
         return
-    cert = _certificate_file(message)
     if cert:
         save_card_gift_certificate(int(row["id"]), cert[0], cert[1])
+    if not close_submission:
+        await message.reply("Отправили сертификат в VK ещё раз.")
+        return
     updated = finish_card_gift_submission(int(row["id"]), "sent")
     if not updated:
         await message.reply("Сертификат ушёл клиенту, но заявку не удалось закрыть.")

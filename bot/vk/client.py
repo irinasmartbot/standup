@@ -657,6 +657,55 @@ class VKClient:
 
         raise VKAPIError(last_err)
 
+    async def upload_message_doc(
+        self, peer_id: int, file_bytes: bytes, *, filename: str = "file.pdf"
+    ) -> str:
+        """Upload a document and return VK attachment id for messages.send."""
+        if not file_bytes:
+            raise VKAPIError("empty document bytes for VK upload")
+        name = str(filename or "").strip().rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+        name = name.strip() or "certificate.pdf"
+        if "." not in name:
+            name = f"{name}.pdf"
+        server = await self.api(
+            "docs.getMessagesUploadServer",
+            peer_id=int(peer_id),
+            type="doc",
+        )
+        upload_url = str((server or {}).get("upload_url") or "").strip()
+        if not upload_url:
+            raise VKAPIError("docs.getMessagesUploadServer returned no upload_url")
+        form = aiohttp.FormData()
+        form.add_field(
+            "file",
+            BytesIO(file_bytes),
+            filename=name,
+            content_type="application/octet-stream",
+        )
+        timeout = aiohttp.ClientTimeout(total=180)
+        async with aiohttp.ClientSession(connector=_connector(), timeout=timeout) as session:
+            async with session.post(upload_url, data=form) as resp:
+                uploaded = await resp.json(content_type=None)
+        file_token = uploaded.get("file") if isinstance(uploaded, dict) else None
+        if not file_token:
+            raise VKAPIError(f"VK doc upload empty file resp={uploaded!r}")
+        saved = await self.api("docs.save", file=file_token, title=name[:255])
+        doc = saved
+        if isinstance(saved, dict) and isinstance(saved.get("doc"), dict):
+            doc = saved["doc"]
+        elif isinstance(saved, list) and saved:
+            first = saved[0]
+            if isinstance(first, dict) and isinstance(first.get("doc"), dict):
+                doc = first["doc"]
+            else:
+                doc = first
+        if not isinstance(doc, dict) or doc.get("id") is None or doc.get("owner_id") is None:
+            raise VKAPIError(f"VK did not return saved document resp={saved!r}")
+        attachment = f"doc{doc['owner_id']}_{doc['id']}"
+        if doc.get("access_key"):
+            attachment = f"{attachment}_{doc['access_key']}"
+        return attachment
+
     async def get_user_display_name(self, user_id: int) -> str:
         names = await self.get_user_display_names([int(user_id)])
         return names.get(int(user_id), "")

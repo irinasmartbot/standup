@@ -236,7 +236,14 @@ async def notify_rejected(vk_id: int, text: str, *, username: str, full_name: st
     await send_vk_text(int(vk_id), text)
 
 
-async def deliver_certificate(vk_id: int, image_bytes: bytes | None, *, caption: str) -> bool:
+async def deliver_certificate(
+    vk_id: int,
+    file_bytes: bytes | None,
+    *,
+    caption: str,
+    kind: str = "photo",
+    filename: str = "",
+) -> bool:
     from bot.vk.client import VKClient
     from bot.vk.config import load_vk_settings
 
@@ -244,22 +251,31 @@ async def deliver_certificate(vk_id: int, image_bytes: bytes | None, *, caption:
     if not settings.is_configured:
         logger.error("VK settings not configured — cannot send certificate vk_id=%s", vk_id)
         return False
+    if not file_bytes:
+        logger.error("Card gift certificate has no file bytes vk_id=%s", vk_id)
+        return False
     client = VKClient(settings)
     text = caption or CERT_SENT_TEXT
-    if image_bytes:
-        try:
+    name = (filename or "").strip() or (
+        "certificate.pdf" if kind == "file" else "certificate.jpg"
+    )
+    try:
+        if kind == "photo":
             attachment = await client.upload_message_photo(
                 int(vk_id),
-                image_bytes,
-                filename="certificate.jpg",
+                file_bytes,
+                filename=name,
             )
-            await client.send_message(int(vk_id), text, attachment=attachment)
-            return True
-        except Exception:
-            logger.exception("VK card gift certificate photo failed vk_id=%s", vk_id)
-    try:
-        await client.send_message(int(vk_id), text)
+        else:
+            attachment = await client.upload_message_doc(
+                int(vk_id),
+                file_bytes,
+                filename=name,
+            )
+        await client.send_message(int(vk_id), text, attachment=attachment)
         return True
     except Exception:
-        logger.exception("VK card gift certificate text failed vk_id=%s", vk_id)
+        logger.exception(
+            "VK card gift certificate send failed vk_id=%s kind=%s", vk_id, kind
+        )
         return False

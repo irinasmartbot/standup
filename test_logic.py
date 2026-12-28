@@ -1338,6 +1338,13 @@ def test_vk_get_gift_flow():
     handler_src = Path("bot/handlers/card_gift.py").read_text(encoding="utf-8")
     assert "deliver_certificate" in handler_src
     assert "notify_rejected" in handler_src
+    assert "close_submission" in handler_src
+    assert "kind=kind" in handler_src
+    client_src = Path("bot/vk/client.py").read_text(encoding="utf-8")
+    assert "async def upload_message_doc" in client_src
+    assert "docs.getMessagesUploadServer" in client_src
+    vk_card_src = Path("bot/vk/card_gift.py").read_text(encoding="utf-8")
+    assert "upload_message_doc" in vk_card_src
     vk_bot_src = Path("vk_bot.py").read_text(encoding="utf-8")
     assert "ensure_card_gift_tables" in vk_bot_src
     print("vk get_gift flow: OK")
