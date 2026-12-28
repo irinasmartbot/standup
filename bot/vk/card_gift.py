@@ -236,6 +236,28 @@ async def notify_rejected(vk_id: int, text: str, *, username: str, full_name: st
     await send_vk_text(int(vk_id), text)
 
 
+def _looks_like_pdf(file_bytes: bytes, filename: str = "") -> bool:
+    name = (filename or "").strip().casefold()
+    return file_bytes.startswith(b"%PDF") or name.endswith(".pdf")
+
+
+def render_pdf_pages(file_bytes: bytes, *, max_pages: int = 10) -> list[bytes]:
+    """Страницы PDF в JPEG: ключ сообщества не умеет грузить документы."""
+    import pymupdf
+
+    doc = pymupdf.open(stream=file_bytes, filetype="pdf")
+    try:
+        pages: list[bytes] = []
+        for index, page in enumerate(doc):
+            if index >= max_pages:
+                break
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
+            pages.append(pix.tobytes("jpeg"))
+        return pages
+    finally:
+        doc.close()
+
+
 async def deliver_certificate(
     vk_id: int,
     file_bytes: bytes | None,
@@ -266,14 +288,38 @@ async def deliver_certificate(
                 file_bytes,
                 filename=name,
             )
-        else:
+            await client.send_message(int(vk_id), text, attachment=attachment)
+            return True
+        try:
             attachment = await client.upload_message_doc(
                 int(vk_id),
                 file_bytes,
                 filename=name,
             )
-        await client.send_message(int(vk_id), text, attachment=attachment)
-        return True
+            await client.send_message(int(vk_id), text, attachment=attachment)
+            return True
+        except Exception:
+            logger.exception(
+                "VK card gift certificate doc upload failed vk_id=%s", vk_id
+            )
+            if not _looks_like_pdf(file_bytes, name):
+                return False
+            pages = render_pdf_pages(file_bytes)
+            if not pages:
+                return False
+            attachments: list[str] = []
+            for index, page_bytes in enumerate(pages, start=1):
+                attachments.append(
+                    await client.upload_message_photo(
+                        int(vk_id),
+                        page_bytes,
+                        filename=f"certificate_{index}.jpg",
+                    )
+                )
+            await client.send_message(
+                int(vk_id), text, attachment=",".join(attachments)
+            )
+            return True
     except Exception:
         logger.exception(
             "VK card gift certificate send failed vk_id=%s kind=%s", vk_id, kind

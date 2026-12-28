@@ -1345,6 +1345,8 @@ def test_vk_get_gift_flow():
     assert "docs.getMessagesUploadServer" in client_src
     vk_card_src = Path("bot/vk/card_gift.py").read_text(encoding="utf-8")
     assert "upload_message_doc" in vk_card_src
+    assert "render_pdf_pages" in vk_card_src
+    assert "pymupdf" in Path("requirements.txt").read_text(encoding="utf-8")
     vk_bot_src = Path("vk_bot.py").read_text(encoding="utf-8")
     assert "ensure_card_gift_tables" in vk_bot_src
     print("vk get_gift flow: OK")
