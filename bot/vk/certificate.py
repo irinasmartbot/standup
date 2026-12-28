@@ -196,11 +196,16 @@ async def handle_incoming(
             logger.exception("certificate vk photo download failed")
             await client.send_message(peer_id, "Не скачал фото. Пришли его ещё раз.")
             return True
+        try:
+            full_name = (await client.get_user_display_name(vk_id) or "").strip()
+        except Exception:
+            logger.exception("certificate vk name lookup failed vk_id=%s", vk_id)
+            full_name = ""
         step = await submit_photo(
             session,
             photo=blob,
             photo_ref=photo_ref or "vk_photo",
-            full_name="",
+            full_name=full_name,
         )
         await _send(client, peer_id, step)
         return True

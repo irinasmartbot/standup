@@ -1652,6 +1652,44 @@ def test_vk_certificate_flow():
     assert cert_at != -1 and gift_at != -1 and cert_at < gift_at
     assert "begin_from_ref" in body[cert_at:gift_at]
     assert '"certificate", ""' in body[cert_at:gift_at]
+    cert_vk_src = Path("bot/vk/certificate.py").read_text(encoding="utf-8")
+    assert "get_user_display_name" in cert_vk_src
+    assert 'full_name=""' not in cert_vk_src
+    from bot.services.cert_moderation import moderation_caption
+
+    vk_caption = moderation_caption(
+        session_id=129,
+        code="0129",
+        channel="vk",
+        telegram_id=None,
+        vk_id=42,
+        username="",
+        full_name="Анна Смирнова",
+    )
+    assert "Анна Смирнова" in vk_caption
+    assert 'href="https://vk.ru/id42"' in vk_caption
+    assert "профиль VK" not in vk_caption
+    assert "Гость" not in vk_caption
+    empty_caption = moderation_caption(
+        session_id=1,
+        code="0001",
+        channel="vk",
+        telegram_id=None,
+        vk_id=1,
+        username="",
+        full_name="",
+    )
+    assert ">Гость</a>" in empty_caption
+    tg_caption = moderation_caption(
+        session_id=127,
+        code="0141",
+        channel="telegram",
+        telegram_id=1001,
+        vk_id=None,
+        username="rita_test",
+        full_name="Рита",
+    )
+    assert "Рита @rita_test (id 1001)" in tg_caption
     print("vk certificate flow: OK")
 
 

@@ -22,6 +22,29 @@ def moderation_chat_id() -> int | None:
         return None
 
 
+def moderation_caption(
+    *,
+    session_id: int,
+    code: str,
+    channel: str,
+    telegram_id: int | None,
+    vk_id: int | None,
+    username: str,
+    full_name: str,
+) -> str:
+    name = escape((full_name or "").strip() or "Гость")
+    if channel == "vk" and vk_id is not None:
+        who = f'<a href="https://vk.ru/id{int(vk_id)}">{name}</a> (id {int(vk_id)})'
+    else:
+        uname = f"@{username}" if username else "без username"
+        who = f"{name} {escape(uname)} (id {int(telegram_id or 0)})"
+    return (
+        f"{who} прислал СЕРТИФИКАТ\n"
+        f"Номер: <code>{escape(code)}</code>\n"
+        f"Заявка #{int(session_id)}"
+    )
+
+
 async def send_certificate_photo(
     *,
     session_id: int,
@@ -37,18 +60,14 @@ async def send_certificate_photo(
     if not chat_id:
         logger.error("MODERATION_CHAT_ID is not set")
         return False
-    if channel == "vk" and vk_id is not None:
-        who = (
-            f'{escape(full_name or "Гость")} · '
-            f'<a href="https://vk.com/id{int(vk_id)}">профиль VK</a> (id {int(vk_id)})'
-        )
-    else:
-        uname = f"@{username}" if username else "без username"
-        who = f"{escape(full_name or 'Гость')} {escape(uname)} (id {int(telegram_id or 0)})"
-    caption = (
-        f"{who} прислал СЕРТИФИКАТ\n"
-        f"Номер: <code>{escape(code)}</code>\n"
-        f"Заявка #{int(session_id)}"
+    caption = moderation_caption(
+        session_id=session_id,
+        code=code,
+        channel=channel,
+        telegram_id=telegram_id,
+        vk_id=vk_id,
+        username=username,
+        full_name=full_name,
     )
     kb = InlineKeyboardBuilder()
     kb.button(text="ПРИНЯТЬ", callback_data=f"cert_mod_ok_{int(session_id)}", style="success")

@@ -131,6 +131,9 @@ standup/
 - Экран «Купить билет» (BEST / Хитлото / Ёлка): `?start=platka` / VK `#flow=platka`
 - Нужны env: `MODERATION_CHAT_ID`, `CHANNEL_USERNAME`
 
+### Обычный сертификат
+- Фото бланка уходит в чат модерации. Telegram: имя, username и id. VK: имя из профиля, имя — ссылка на страницу VK, рядом id.
+
 ### Сертификат с карточки
 - Вход только по ссылке: Telegram `?start=get_gift`, VK `#flow=get_gift` (`https://vk.ru/app54704296_-225298932#flow=get_gift`). Кнопки в главном меню нет.
 - Telegram: подписка на `@MoscowStandupShow`. VK: подписка на сообщество, без флага пропуска проверки розыгрыша.
