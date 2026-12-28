@@ -7,8 +7,8 @@
 2) сразу шлём нужную ветку бота в личку
 3) пробуем открыть приложение VK (не сайт vk.com)
 
-GET  /vk/booking | /vk/residents | /vk/platka | /vk/raffle | /vk/offline-gift
-     Mini App direct: residents | platka | booking_best | chek_list | new_stata_all | certificate
+GET  /vk/booking | /vk/residents | /vk/platka | /vk/raffle | /vk/offline-gift | /vk/get-gift
+     Mini App direct: residents | platka | booking_best | chek_list | new_stata_all | certificate | get_gift
 POST /vk/entry
 """
 
@@ -111,6 +111,13 @@ FLOWS: dict[str, dict[str, Any]] = {
         "lead": "Разрешите сообщения — продолжим демо сертификата в личке VK.",
         "ref": "certificate_e",
     },
+    "get_gift": {
+        "title": "Сертификат с карточки",
+        "headline": "Забрать электронный сертификат",
+        "button": "Забрать сертификат",
+        "lead": "Разрешите сообщения — продолжим выдачу сертификата с карточки в личке VK.",
+        "ref": "get_gift",
+    },
 }
 
 # После модерации снова показываем все входные сценарии mini app.
@@ -125,6 +132,7 @@ MINI_APP_DIRECT_FLOWS: tuple[str, ...] = (
     "start",
     "certificate",
     "certificate_e",
+    "get_gift",
 )
 EXPIRED_DIRECT_FLOWS: frozenset[str] = frozenset(
     {
@@ -174,6 +182,8 @@ _FLOW_ALIASES: dict[str, str] = {
     "cert": "certificate",
     "msscert": "certificate",
     "mss_certificate": "certificate",
+    "get_gift": "get_gift",
+    "standup_get_gift": "get_gift",
 }
 
 
@@ -876,6 +886,14 @@ async def _send_flow_chain_body(
         await begin_from_ref(client, int(vk_id), int(vk_id), "certificate_e", "")
         return
 
+    if flow_key == "get_gift":
+        from bot.vk import card_gift as vk_card_gift
+
+        await vk_card_gift.send_start(
+            client, int(vk_id), community_link=settings.community_link
+        )
+        return
+
     from bot.db.crud import get_offline_gift_today_events
 
     events = get_offline_gift_today_events()
@@ -1165,6 +1183,17 @@ async def landing_offline_gift(request: web.Request) -> web.Response:
     _remember_mini_flow(request, "offline_gift")
     target = _mini_app_vk_url(settings, "offline_gift", short=True, cid=cid, source=source)
     return _html_response(_mobile_vk_jump_html("offline_gift", target))
+
+
+async def landing_get_gift(request: web.Request) -> web.Response:
+    cid = _request_cid(request)
+    source = _request_source(request)
+    settings = load_vk_settings()
+    _remember_mini_flow(request, "get_gift")
+    target = _mini_app_vk_url(
+        settings, "get_gift", short=True, with_group=True, cid=cid, source=source
+    )
+    return _html_response(_mobile_vk_jump_html("get_gift", target))
 
 
 async def landing_residents(request: web.Request) -> web.Response:
@@ -1501,7 +1530,9 @@ def _mini_app_html(default_flow: str = "") -> str:
     certificate: "certificate",
     cert: "certificate",
     msscert: "certificate",
-    mss_certificate: "certificate"
+    mss_certificate: "certificate",
+    get_gift: "get_gift",
+    standup_get_gift: "get_gift"
   }};
   var EXPIRED_FLOWS = {{
     booking_resident: true,
@@ -2543,6 +2574,7 @@ def register_routes(app: web.Application) -> None:
     app.router.add_get("/vk/raffle", landing_raffle)
     app.router.add_get("/vk/start", landing_start)
     app.router.add_get("/vk/offline-gift", landing_offline_gift)
+    app.router.add_get("/vk/get-gift", landing_get_gift)
     app.router.add_get("/vk/booking_resident", landing_booking_resident)
     app.router.add_get("/vk/pushkin", landing_booking_resident)
     app.router.add_post("/vk/entry", entry_post)

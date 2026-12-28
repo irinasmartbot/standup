@@ -4,7 +4,7 @@ import traceback
 
 from bot.config import DATABASE_URL, EVENTS_SOURCE
 from bot.db.analytics import ensure_analytics_tables
-from bot.db.crud import ensure_help_tables, ensure_raffle_tables
+from bot.db.crud import ensure_card_gift_tables, ensure_help_tables, ensure_raffle_tables
 from bot.db.mailing import ensure_mailing_tables
 from bot.utils.tech_alerts import MEANING_VK_CRASH, format_alert, notify_tech_sync
 from bot.vk.app import VKBotApp
@@ -32,6 +32,7 @@ async def main():
     ensure_analytics_tables()
     ensure_help_tables()
     ensure_raffle_tables()
+    ensure_card_gift_tables()
     ensure_mailing_tables()
     from bot.db.events_admin import ensure_residents_format
 

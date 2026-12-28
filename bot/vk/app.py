@@ -97,6 +97,7 @@ _EXPIRED_SHOW_REF_VALUES = frozenset({
     "pushkin",
 })
 _OFFLINE_GIFT_REF_VALUES = frozenset({"offline_gift", "gift"})
+_GET_GIFT_REF_VALUES = frozenset({"get_gift", "standup_get_gift"})
 _CHECK_LIST_REF_VALUES = frozenset({"chek_list", "check_list", "checklist"})
 _STATA_ALL_REF_VALUES = frozenset({"new_stata_all", "newstataall", "stata_all"})
 _START_MENU_REF_VALUES = frozenset({"standup_start", "start", "menu", "main_menu"})
@@ -284,6 +285,10 @@ def _offline_gift_event_id_from_ref(ref: str) -> int | None:
 def _is_offline_gift_ref(ref: str) -> bool:
     value = (ref or "").strip().casefold()
     return value in _OFFLINE_GIFT_REF_VALUES or _offline_gift_event_id_from_ref(value) is not None
+
+
+def _is_get_gift_ref(ref: str) -> bool:
+    return (ref or "").strip().casefold() in _GET_GIFT_REF_VALUES
 
 
 def _is_check_list_ref(ref: str) -> bool:
@@ -3145,7 +3150,20 @@ class VKBotApp:
         ):
             return
 
+        from bot.vk import card_gift as vk_card_gift
+
+        if await vk_card_gift.handle_command(
+            self.client,
+            peer_id,
+            vk_id,
+            cmd,
+            community_link=self.settings.community_link,
+        ):
+            return
+
         if not cmd:
+            if await vk_card_gift.handle_photo(self.client, peer_id, vk_id, message):
+                return
             kind = self._resolve_raffle_screenshot_kind(vk_id)
             if kind:
                 await self._handle_raffle_screenshot(peer_id, vk_id, message)
@@ -3221,6 +3239,20 @@ class VKBotApp:
                 include_evening_hint=False,
             )
             return
+        is_get_gift_deeplink = _is_get_gift_ref(ref) and is_start_entry and not cmd
+        if cmd == "get_gift" or is_get_gift_deeplink:
+            from bot.vk import card_gift as vk_card_gift
+
+            self._track(
+                vk_id,
+                EVENT_BOT_START,
+                props=_entry_props(raw_ref, fallback_payload="get_gift", source=source),
+            )
+            await vk_card_gift.send_start(
+                self.client, vk_id, community_link=self.settings.community_link
+            )
+            return
+
         is_gift_deeplink = _is_offline_gift_ref(ref) and is_start_entry and not cmd
         # Ссылка offline_gift работает всегда, и днём тоже.
         # Обычное «Начать» без этой ссылки: 19–22 → подарок на шоу, иначе меню.

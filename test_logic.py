@@ -1267,6 +1267,77 @@ def test_card_gift_start():
     print("card gift start: OK")
 
 
+def test_vk_get_gift_flow():
+    from pathlib import Path
+
+    from bot.admin.vk_entry import (
+        FLOWS,
+        MINI_APP_DIRECT_FLOWS,
+        MINI_APP_VISIBLE_FLOWS,
+        parse_mini_app_flow,
+    )
+    from bot.handlers.card_gift import moderation_caption
+    from bot.vk.card_gift import (
+        CMD_PHOTO,
+        CMD_START,
+        CMD_SUB,
+        GREETING_TEXT,
+        NOT_SUBSCRIBED_TEXT,
+        ready_keyboard,
+        subscribe_keyboard,
+    )
+
+    assert parse_mini_app_flow("get_gift") == "get_gift"
+    assert parse_mini_app_flow("#flow=get_gift") == "get_gift"
+    assert parse_mini_app_flow("flow=get_gift") == "get_gift"
+    assert parse_mini_app_flow("standup_get_gift") == "get_gift"
+    assert parse_mini_app_flow("gift") == "offline_gift"
+    assert "get_gift" in FLOWS
+    assert "get_gift" in MINI_APP_DIRECT_FLOWS
+    assert "get_gift" not in MINI_APP_VISIBLE_FLOWS
+    assert "сообщество" in GREETING_TEXT
+    assert "канал" not in GREETING_TEXT.lower()
+    assert "сообщество" in NOT_SUBSCRIBED_TEXT
+    assert CMD_START == "get_gift"
+    assert CMD_SUB == "cg_sub"
+    assert CMD_PHOTO == "cg_photo"
+
+    sub = subscribe_keyboard("https://vk.ru/moscowstandupshow")
+    assert "Подписаться на сообщество" in sub
+    assert "https://vk.ru/moscowstandupshow" in sub
+    assert "cg_sub" in sub
+    ready = ready_keyboard()
+    assert "Забрать подарок" in ready
+    assert "cg_photo" in ready
+    assert "main_menu" not in ready
+
+    caption = moderation_caption(
+        {"id": 9, "full_name": "Олег", "username": "", "vk_id": 123, "telegram_id": None}
+    )
+    assert "VK id 123" in caption
+    assert "КАРТОЧКУ ПОДАРКА" in caption
+
+    entry_src = Path("bot/admin/vk_entry.py").read_text(encoding="utf-8")
+    assert '"get_gift"' in entry_src
+    assert "landing_get_gift" in entry_src
+    assert "/vk/get-gift" in entry_src
+    body = entry_src[entry_src.find("async def _send_flow_chain_body") :]
+    gift_at = body.find('if flow_key == "get_gift"')
+    offline_at = body.find("get_offline_gift_today_events")
+    assert gift_at != -1 and offline_at != -1 and gift_at < offline_at
+
+    app_src = Path("bot/vk/app.py").read_text(encoding="utf-8")
+    assert "_is_get_gift_ref" in app_src
+    assert "vk_card_gift.handle_command" in app_src
+    assert "vk_card_gift.handle_photo" in app_src
+    handler_src = Path("bot/handlers/card_gift.py").read_text(encoding="utf-8")
+    assert "deliver_certificate" in handler_src
+    assert "notify_rejected" in handler_src
+    vk_bot_src = Path("vk_bot.py").read_text(encoding="utf-8")
+    assert "ensure_card_gift_tables" in vk_bot_src
+    print("vk get_gift flow: OK")
+
+
 def test_offline_gift_stale_event_recovery():
     from unittest.mock import patch
 
@@ -2020,6 +2091,7 @@ async def main():
     test_booking_best_deeplink()
     test_tg_platka_start()
     test_card_gift_start()
+    test_vk_get_gift_flow()
     test_offline_gift_stale_event_recovery()
     test_vk_raffle_vs_show_gift_routing()
     test_vk_chek_list_flow()

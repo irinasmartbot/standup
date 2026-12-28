@@ -30,6 +30,7 @@ from bot.db.crud import (
     release_card_gift_photo,
     save_card_gift_certificate,
     save_card_gift_moderation_message,
+    save_card_gift_photo_file_id,
 )
 from bot.utils.ticket import now_msk
 
@@ -112,11 +113,18 @@ def classify_guest_photo(*, is_album: bool, has_photo: bool, mime: str | None) -
 def moderation_caption(row: dict) -> str:
     name = escape(row.get("full_name") or "Гость")
     username = (row.get("username") or "").strip()
-    uname = f"@{escape(username)}" if username else "без username"
     telegram_id = row.get("telegram_id")
-    who_id = telegram_id if telegram_id is not None else "—"
+    vk_id = row.get("vk_id")
+    if telegram_id is not None:
+        uname = f"@{escape(username)}" if username else "без username"
+        who = f"{name} {uname} (id {telegram_id})"
+    elif vk_id is not None:
+        uname = f" @{escape(username)}" if username else ""
+        who = f"{name}{uname} (VK id {vk_id})"
+    else:
+        who = f"{name} (id —)"
     return (
-        f"{name} {uname} (id {who_id}) прислал КАРТОЧКУ ПОДАРКА\n"
+        f"{who} прислал КАРТОЧКУ ПОДАРКА\n"
         "Акция: электронный сертификат с карточки\n"
         f"Заявка #{int(row['id'])}"
     )
@@ -381,7 +389,7 @@ async def card_receive_photo(message: Message, state: FSMContext) -> None:
         await message.answer("Не удалось отправить фото. Нажмите «Забрать подарок» и пришлите его ещё раз.")
         return
 
-    sent = await _send_to_moderation(row, file_id)
+    sent, _ = await send_card_gift_photo_to_moderation(row, file_id)
     if sent:
         await message.answer(SCREEN_OK_TEXT)
         return
@@ -399,30 +407,35 @@ async def card_waiting_other(message: Message) -> None:
     await message.answer(NOT_IMAGE_TEXT)
 
 
-async def _send_to_moderation(row: dict, file_id: str) -> bool:
+async def send_card_gift_photo_to_moderation(row: dict, photo) -> tuple[bool, str | None]:
     if not MODERATION_CHAT_ID:
         logger.error("MODERATION_CHAT_ID is not set — card gift photo was not sent")
-        return False
+        return False, None
     try:
         chat_id = int(MODERATION_CHAT_ID)
     except (TypeError, ValueError):
         logger.error("MODERATION_CHAT_ID is invalid")
-        return False
+        return False, None
     try:
         sent = await bot.send_photo(
             chat_id=chat_id,
-            photo=file_id,
+            photo=photo,
             caption=moderation_caption(row),
             reply_markup=moderation_kb(int(row["id"])),
             parse_mode="HTML",
         )
     except Exception:
         logger.exception("Failed to send card gift photo to moderation")
-        return False
+        return False, None
     save_card_gift_moderation_message(int(row["id"]), chat_id, sent.message_id)
     row["moderation_chat_id"] = chat_id
     row["moderation_message_id"] = sent.message_id
-    return True
+    tg_file_id = None
+    if getattr(sent, "photo", None):
+        tg_file_id = sent.photo[-1].file_id
+        save_card_gift_photo_file_id(int(row["id"]), tg_file_id)
+        row["photo_file_id"] = tg_file_id
+    return True, tg_file_id
 
 
 async def _reject(row: dict, reason: str | None, *, cleanup_ids=()) -> None:
@@ -443,6 +456,7 @@ async def _reject(row: dict, reason: str | None, *, cleanup_ids=()) -> None:
     if reason:
         text += f"\n\nКомментарий: {escape(reason)}"
     telegram_id = updated.get("telegram_id")
+    vk_id = updated.get("vk_id")
     if telegram_id:
         arm_card_gift_awaiting(
             telegram_id=int(telegram_id),
@@ -453,6 +467,18 @@ async def _reject(row: dict, reason: str | None, *, cleanup_ids=()) -> None:
             await bot.send_message(int(telegram_id), text, parse_mode="HTML")
         except Exception:
             logger.exception("Card gift reject notice failed telegram_id=%s", telegram_id)
+    elif vk_id:
+        from bot.vk.card_gift import notify_rejected
+
+        try:
+            await notify_rejected(
+                int(vk_id),
+                text,
+                username=updated.get("username") or "",
+                full_name=updated.get("full_name") or "",
+            )
+        except Exception:
+            logger.exception("Card gift reject notice failed vk_id=%s", vk_id)
 
 
 @router.callback_query(F.data.startswith("cg_mod_why_"))
@@ -559,16 +585,27 @@ def _certificate_file(message: Message) -> tuple[str, str] | None:
 
 async def _deliver_certificate(message: Message, row: dict) -> None:
     telegram_id = row.get("telegram_id")
-    if not telegram_id:
+    vk_id = row.get("vk_id")
+    if not telegram_id and not vk_id:
         await message.reply("У заявки нет чата клиента, сертификат не отправлен.")
         return
     try:
-        await bot.send_message(int(telegram_id), CERT_SENT_TEXT)
-        await bot.copy_message(
-            chat_id=int(telegram_id),
-            from_chat_id=message.chat.id,
-            message_id=message.message_id,
-        )
+        if telegram_id:
+            await bot.send_message(int(telegram_id), CERT_SENT_TEXT)
+            await bot.copy_message(
+                chat_id=int(telegram_id),
+                from_chat_id=message.chat.id,
+                message_id=message.message_id,
+            )
+        else:
+            from bot.vk.card_gift import deliver_certificate
+
+            image_bytes = await _moderation_file_bytes(message)
+            ok = await deliver_certificate(
+                int(vk_id), image_bytes, caption=CERT_SENT_TEXT
+            )
+            if not ok:
+                raise RuntimeError("vk certificate send failed")
     except Exception:
         logger.exception("Card gift certificate delivery failed id=%s", row.get("id"))
         await message.reply(
@@ -589,3 +626,24 @@ async def _deliver_certificate(message: Message, row: dict) -> None:
         await _delete_mod_messages(
             int(updated["moderation_chat_id"]), prompt.get("prompt_message_id")
         )
+
+
+async def _moderation_file_bytes(message: Message) -> bytes | None:
+    cert = _certificate_file(message)
+    if not cert:
+        return None
+    file_id, _kind = cert
+    try:
+        tg_file = await bot.get_file(file_id)
+        buf = await bot.download_file(tg_file.file_path)
+    except Exception:
+        logger.exception("Card gift certificate download failed")
+        return None
+    if hasattr(buf, "getvalue"):
+        return buf.getvalue()
+    if hasattr(buf, "read"):
+        data = buf.read()
+        return data if isinstance(data, (bytes, bytearray)) else None
+    if isinstance(buf, (bytes, bytearray)):
+        return bytes(buf)
+    return None
